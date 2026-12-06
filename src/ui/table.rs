@@ -1,5 +1,5 @@
 use crate::app::{NavicatApp, TabKind}; // 引入应用对象与标签类型
-use egui::{RichText, Stroke}; // 引入 egui 类型
+use egui::RichText; // 引入 egui 类型
 
 pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制数据表面板
     let pal = app.pal.clone(); // 克隆调色板
@@ -18,7 +18,7 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制数�
 
     // Toolbar
     egui::Frame::none().fill(pal.panel).inner_margin(egui::Margin::symmetric(8.0, 5.0)).show(ui, |ui| { // 工具栏面板
-        ui.horizontal(|ui| { // 横向布局
+        ui.horizontal_wrapped(|ui| { // 自动换行，兼容窄屏
             crate::ui::conn_badge(ui, app, &conn_id); // 连接徽标
             ui.label(RichText::new("\u{1F5CB}").size(16.0)); // 表图标
             ui.label(RichText::new(&table).strong().size(14.0)); // 表名
@@ -36,7 +36,7 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制数�
                 app.open_designer(conn_id.clone(), Some(table.clone())); // 打开设计器
             } // if 结束
         }); // 横向结束
-        ui.horizontal(|ui| { // 横向布局
+        ui.horizontal_wrapped(|ui| { // 自动换行，兼容窄屏
             ui.label("过滤:"); // “过滤”标签
             if let TabKind::Table(t) = &mut app.tabs[idx].kind { // 取可变表标签
                 let resp = ui.add(egui::TextEdit::singleline(&mut t.filter).hint_text("如 country = 'China'").desired_width(320.0)); // 过滤输入框（回车触发刷新）

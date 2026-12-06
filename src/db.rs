@@ -1,8 +1,12 @@
 use crate::model::{Column, DbObject, ObjKind}; // 引入模型类型
 use anyhow::{anyhow, Result}; // 引入 anyhow 结果类型
 use rusqlite::types::ValueRef; // 引入 rusqlite 值引用
-use rusqlite::Connection as SqlConn; // 引入 rusqlite 连接
+use rusqlite::{Connection as SqlConn, OpenFlags}; // 引入 rusqlite 连接与打开选项
+use std::path::Path; // 引入路径类型
 use std::time::Instant; // 引入计时器
+
+/// 交互界面单次查询最多加载的行数，避免大结果集耗尽老设备内存。
+pub const UI_ROW_LIMIT: usize = 5_000;
 
 pub struct SqliteEngine { // SQLite 引擎结构体
     pub conn: SqlConn, // 内部 rusqlite 连接
@@ -19,6 +23,7 @@ pub struct QueryResult { // 列名
     pub statement: String, // 是否为 SELECT 查询
     pub is_select: bool, // 最后插入行 id
     pub last_insert_rowid: i64, // 字段 last_insert_rowid
+    pub truncated: bool, // 是否因 UI_ROW_LIMIT 截断
 } // 块结束
 
 impl QueryResult { // 为 QueryResult 实现辅助方法
@@ -51,12 +56,24 @@ impl SqliteEngine { // 为 SqliteEngine 实现
     pub fn open(path: &str) -> Result<Self> { // 打开磁盘数据库
         let conn = SqlConn::open(path)?; // 打开连接
         conn.pragma_update(None, "foreign_keys", "ON").ok(); // 启用外键约束
+        conn.busy_timeout(std::time::Duration::from_secs(5)).ok(); // 数据库被占用时最多等待 5 秒
         Ok(SqliteEngine { conn, path: path.to_string() }) // 返回引擎
     } // 结束
 
+    pub fn open_read_only(path: &str) -> Result<Self> { // 只读打开数据库，用于校验备份
+        let conn = SqlConn::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?; // 禁止创建或修改文件
+        conn.busy_timeout(std::time::Duration::from_secs(5)).ok(); // 避免短暂锁冲突
+        Ok(SqliteEngine { conn, path: path.to_string() }) // 返回引擎
+    } // 结束
+
+    pub fn open_memory() -> Result<Self> { // 打开空内存数据库
+        let conn = SqlConn::open_in_memory()?; // 创建内存连接
+        conn.pragma_update(None, "foreign_keys", "ON").ok(); // 启用外键约束
+        Ok(SqliteEngine { conn, path: ":memory:".into() }) // 返回引擎
+    } // 结束
+
     pub fn open_memory_seeded() -> Result<Self> { // 打开并填充演示数据的内存库
-        let conn = SqlConn::open_in_memory()?; // 打开内存连接
-        let eng = SqliteEngine { conn, path: ":memory:".into() }; // 构造引擎
+        let eng = Self::open_memory()?; // 打开空内存连接
         eng.seed_demo()?; // 填充演示数据
         Ok(eng) // 返回引擎
     } // 结束
@@ -181,6 +198,15 @@ impl SqliteEngine { // 为 SqliteEngine 实现
     } // 结束
 
     pub fn query(&self, sql: &str) -> QueryResult { // 执行查询并返回结果集
+        self.query_with_limit(sql, UI_ROW_LIMIT) // 交互查询默认限幅
+    } // 结束
+
+    /// 完整读取查询结果。仅供导出/备份等明确需要全量数据的内部路径使用。
+    pub fn query_all(&self, sql: &str) -> QueryResult { // 不限行数查询
+        self.query_with_limit(sql, usize::MAX) // 不截断
+    } // 结束
+
+    fn query_with_limit(&self, sql: &str, max_rows: usize) -> QueryResult { // 带行数上限的查询
         let t0 = Instant::now(); // 计时开始
         let mut st = match self.conn.prepare(sql) { // 准备语句
             Ok(s) => s, // 成功
@@ -194,23 +220,28 @@ impl SqliteEngine { // 为 SqliteEngine 实现
         let columns: Vec<String> = (0..col_count) // 收集列名
             .map(|i| st.column_name(i).unwrap_or("").to_string()) // 取第 i 列名
             .collect(); // collect 结束
+        let may_truncate = st.readonly(); // 只对只读查询提前停止，避免中断带副作用的语句
         let mut rows_out = Vec::new(); // 输出行集合
+        let mut truncated = false; // 是否截断
         let mut rows = match st.query([]) { // 执行查询
             Ok(r) => r, // 成功
             Err(e) => return QueryResult::err(sql, e), // 失败返回错误结果
         }; // match 结束
         loop { // 循环取行
-            match rows.next() { // 匹配下一行
-                Ok(Some(row)) => { // 有行
-                    let mut rec = Vec::with_capacity(col_count); // 预分配一条记录
-                    for i in 0..col_count { // 遍历列
-                        rec.push(val_to_opt(row.get_ref(i).unwrap_or(ValueRef::Null))); // 取值转字符串
-                    } // for 结束
-                    rows_out.push(rec); // 加入结果行
-                } // 分支结束
-                Ok(None) => break, // 无更多行则跳出
+            let row = match rows.next() { // 先读取下一行
+                Ok(Some(row)) => row, // 有行
+                Ok(None) => break, // 无更多行
                 Err(e) => return QueryResult::err(sql, e), // 出错返回错误
-            } // match 结束
+            }; // match 结束
+            if may_truncate && rows_out.len() >= max_rows { // 多读一行确认确实还有数据
+                truncated = true; // 标记截断
+                break; // 停止继续读取
+            } // if 结束
+            let mut rec = Vec::with_capacity(col_count); // 预分配一条记录
+            for i in 0..col_count { // 遍历列
+                rec.push(val_to_opt(row.get_ref(i).unwrap_or(ValueRef::Null))); // 取值转字符串
+            } // for 结束
+            rows_out.push(rec); // 加入结果行
         } // 循环结束
         QueryResult { // 构造结果
             columns, // 列名
@@ -218,6 +249,7 @@ impl SqliteEngine { // 为 SqliteEngine 实现
             elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0, // 耗时
             statement: sql.to_string(), // 语句
             is_select: true, // 标记为 SELECT
+            truncated, // 截断标记
             ..Default::default() // 其余默认
         } // 结构结束
     } // 函数结束
@@ -254,6 +286,51 @@ impl SqliteEngine { // 为 SqliteEngine 实现
             out.push(QueryResult { statement: script.to_string(), ..Default::default() }); // 补一条空结果
         } // if 结束
         out // 返回结果集合
+    } // 函数结束
+
+    pub fn run_script_atomic(&self, script: &str) -> Vec<QueryResult> { // 原子执行多语句脚本
+        let stmts = split_sql(script); // 切分为语句列表
+        if stmts.is_empty() { // 空脚本
+            return vec![QueryResult { statement: script.to_string(), ..Default::default() }]; // 返回空结果
+        } // if 结束
+        let has_transaction_control = stmts.iter().any(|s| is_transaction_control(s)); // 尊重导出的 BEGIN/COMMIT
+        if !has_transaction_control { // 没有显式事务
+            if let Err(e) = self.conn.execute_batch("BEGIN") { // 开启外层事务
+                return vec![QueryResult::err(script, e)]; // 返回错误
+            } // if 结束
+        } // if 结束
+        let mut out = Vec::new(); // 结果集合
+        let mut failed = false; // 是否失败
+        for s in stmts { // 遍历语句
+            if s.trim().is_empty() { // 跳过空语句
+                continue; // 继续
+            } // if 结束
+            let result = self.query(&s); // 执行语句
+            failed = result.error.is_some(); // 记录失败
+            out.push(result); // 收集结果
+            if failed { // 遇错立即停止
+                break; // 不再执行后续语句
+            } // if 结束
+        } // for 结束
+        if failed { // 失败则回滚
+            if !self.conn.is_autocommit() { // 仍有活动事务
+                let _ = self.conn.execute_batch("ROLLBACK"); // 撤销本次脚本的全部变更
+            } // if 结束
+        } else if !has_transaction_control { // 无显式事务
+            if let Err(e) = self.conn.execute_batch("COMMIT") { // 提交
+                let _ = self.conn.execute_batch("ROLLBACK"); // 提交失败时回滚
+                out.push(QueryResult::err("COMMIT", e)); // 追加提交错误
+            } // if 结束
+        } else if !self.conn.is_autocommit() { // 显式 BEGIN 但没有 COMMIT
+            if let Err(e) = self.conn.execute_batch("COMMIT") { // 成功执行完后提交
+                let _ = self.conn.execute_batch("ROLLBACK"); // 提交失败时回滚
+                out.push(QueryResult::err("COMMIT", e)); // 追加提交错误
+            } // if 结束
+        } // if 结束
+        if out.is_empty() { // 全部为空语句
+            out.push(QueryResult { statement: script.to_string(), ..Default::default() }); // 补一条空结果
+        } // if 结束
+        out // 返回结果
     } // 函数结束
 
     /// Return list of tables that reference others: (child_table, child_col, parent_table, parent_col)
@@ -432,7 +509,7 @@ impl SqliteEngine { // 为 SqliteEngine 实现
             } // if 结束
             let cols = self.columns(name); // 取该表列定义
             let colnames: Vec<String> = cols.iter().map(|c| quote_ident(&c.name)).collect(); // 列名（加引号）
-            let q = self.query(&format!("SELECT * FROM {}", quote_ident(name))); // 查询该表数据
+            let q = self.query_all(&format!("SELECT * FROM {}", quote_ident(name))); // 导出必须完整读取该表数据
             for row in &q.rows { // 遍历数据行
                 let vals: Vec<String> = row // 构造值列表
                     .iter() // 映射每值
@@ -479,14 +556,63 @@ impl SqliteEngine { // 为 SqliteEngine 实现
     /// Backup (works for both file and in-memory DBs) by writing a consistent
     /// snapshot file via VACUUM INTO.
     pub fn vacuum_into(&self, path: &str) -> Result<()> { // 用 VACUUM INTO 备份快照
-        let _ = std::fs::remove_file(path); // 先删除同名旧文件
-        self.conn.execute("VACUUM INTO ?1", [path])?; // 执行 VACUUM INTO
+        if path.trim().is_empty() { // 路径为空
+            return Err(anyhow!("备份路径不能为空")); // 返回错误
+        } // if 结束
+        let target = Path::new(path); // 目标路径
+        if target.is_dir() { // 目标是目录
+            return Err(anyhow!("备份路径指向目录: {path}")); // 返回错误
+        } // if 结束
+        if self.path != ":memory:" && !self.path.is_empty() && crate::fsutil::same_path(Path::new(&self.path), target) { // 目标与当前库相同
+            return Err(anyhow!("备份路径不能是当前数据库文件")); // 避免快照覆盖正在使用的库
+        } // if 结束
+        let parent = target.parent().unwrap_or_else(|| Path::new(".")); // 目标目录
+        if !parent.as_os_str().is_empty() { // 需要目录
+            std::fs::create_dir_all(parent)?; // 创建目录
+        } // if 结束
+        let file_name = target // 目标文件名
+            .file_name() // 取文件名
+            .and_then(|s| s.to_str()) // 转字符串
+            .unwrap_or("navicat-rs-backup.sqlite"); // 兜底名
+        let stamp = std::time::SystemTime::now() // 唯一后缀
+            .duration_since(std::time::UNIX_EPOCH) // 时间差
+            .map(|d| d.as_nanos()) // 纳秒
+            .unwrap_or(0); // 兜底
+        let tmp = parent.join(format!(".{file_name}.tmp-{}-{stamp}", std::process::id())); // 临时文件
+        let tmp_s = tmp.to_string_lossy().to_string(); // SQLite 参数
+        let result = (|| -> Result<()> { // 先写临时文件，再替换目标
+            self.conn.execute("VACUUM INTO ?1", [&tmp_s])?; // 生成一致快照
+            let file = std::fs::OpenOptions::new().write(true).open(&tmp)?; // 打开快照
+            file.sync_all()?; // 确保数据落盘
+            drop(file); // 关闭文件
+            if target.exists() { // 已有旧备份
+                let backup = std::path::PathBuf::from(format!("{path}.bak")); // 上一份备份
+                std::fs::copy(target, &backup)?; // 保留旧备份，失败则中止替换
+            } // if 结束
+            crate::fsutil::replace_file(&tmp, target)?; // 原子替换已有备份
+            crate::fsutil::restrict_file_permissions(target); // 备份可能含敏感数据
+            Ok(()) // 成功
+        })(); // 执行
+        if result.is_err() { // 失败清理临时文件
+            let _ = std::fs::remove_file(&tmp); // 忽略清理错误
+        } // if 结束
+        result?; // 传播错误
         Ok(()) // 返回成功
     } // 结束
 } // impl 结束
 
 pub fn quote_ident(name: &str) -> String { // 给标识符加双引号并转义
     format!("\"{}\"", name.replace('"', "\"\"")) // 包裹并双写内部引号
+} // 结束
+
+fn is_transaction_control(statement: &str) -> bool { // 判断语句是否控制事务
+    let keyword = statement // 语句文本
+        .trim_start() // 去掉前导空白
+        .split(|c: char| c.is_whitespace() || c == ';') // 取首个单词
+        .next() // 第一个片段
+        .unwrap_or("") // 空语句兜底
+        .to_ascii_uppercase(); // 大小写无关
+    matches!(keyword.as_str(), "BEGIN" | "START" | "COMMIT" | "END" | "ROLLBACK") // 事务控制关键字
 } // 结束
 
 /// Split a SQL script into statements, respecting single/double quotes, line comments and block comments.
@@ -581,3 +707,57 @@ pub fn build_create_table(columns: &[crate::model::Column]) -> Result<String> { 
     } // for 结束
     Ok(defs.join(", ")) // 用逗号连接返回
 } // 函数结束
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn query_limit_does_not_report_exact_limit_as_truncated() {
+        let engine = SqliteEngine::open_memory_seeded().expect("open seeded database");
+        let exact = engine.query_with_limit("SELECT id FROM customers ORDER BY id", 6);
+        assert_eq!(exact.rows.len(), 6);
+        assert!(!exact.truncated);
+
+        let truncated = engine.query_with_limit("SELECT id FROM customers ORDER BY id", 5);
+        assert_eq!(truncated.rows.len(), 5);
+        assert!(truncated.truncated);
+    }
+
+    #[test]
+    fn backup_refuses_to_overwrite_open_database() {
+        let dir = std::env::temp_dir().join(format!(
+            "navicat-rs-backup-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        let path = dir.join("live.sqlite");
+        let path_text = path.to_string_lossy().to_string();
+        let engine = SqliteEngine::open(&path_text).expect("open database");
+        engine.conn.execute_batch("CREATE TABLE t(id INTEGER); INSERT INTO t VALUES(1);").expect("seed database");
+        assert!(engine.vacuum_into(&path_text).is_err());
+        assert!(engine.query("SELECT COUNT(*) FROM t").error.is_none());
+        drop(engine);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn quote_ident_escapes_double_quotes() {
+        assert_eq!(quote_ident("a\"b"), "\"a\"\"b\"");
+    }
+
+    #[test]
+    fn atomic_script_rolls_back_after_first_error() {
+        let engine = SqliteEngine::open_memory().expect("open memory database");
+        engine.execute_batch("CREATE TABLE t(id INTEGER PRIMARY KEY)").expect("create table");
+        let results = engine.run_script_atomic(
+            "INSERT INTO t VALUES(1); INSERT INTO missing VALUES(2); INSERT INTO t VALUES(3);",
+        );
+        assert!(results.iter().any(|result| result.error.is_some()));
+        assert_eq!(engine.count("t"), 0);
+    }
+}

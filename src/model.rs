@@ -131,11 +131,15 @@ pub struct Connection { // 连接配置结构体
     pub ssh_port: u16, // SSH 端口
     #[serde(default)] // 缺失时使用默认值
     pub ssh_user: String, // SSH 用户名
-    #[serde(default)] // 缺失时使用默认值
+    #[serde(default = "default_save_password")] // 旧配置缺失时默认保存（兼容旧行为）
     pub save_password: bool, // 是否保存密码
     #[serde(default)] // 缺失时使用默认值
     pub color: [u8; 3], // 自定义标识色 RGB
 } // 结构体定义结束
+
+fn default_save_password() -> bool { // 旧配置缺少字段时的默认值
+    true // 兼容旧版本
+} // 函数结束
 
 impl Connection { // 为 Connection 实现构造与辅助方法
     /// 基于引擎种类创建一条带默认值的连接配置。

@@ -24,7 +24,7 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制查�
 
     ui.columns(2, |cols| { // 左右两列布局
         // left controls
-        egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0, pal.border)).inner_margin(egui::Margin::same(12.0)).show(&mut cols[0], |ui| { // 左列：查询条件面板
+        egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0_f32, pal.border)).inner_margin(egui::Margin::same(12.0)).show(&mut cols[0], |ui| { // 左列：查询条件面板
             let q = match &mut app.tabs[idx].kind { TabKind::QueryBuilder(q) => q, _ => return }; // 取可变的查询构建文档
             ui.horizontal(|ui| { // 横向布局
                 ui.label("表:"); // “表”标签
@@ -65,7 +65,7 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制查�
             }); // 横向结束
         }); // 左侧面板结束
         // right preview
-        egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0, pal.border)).inner_margin(egui::Margin::same(12.0)).show(&mut cols[1], |ui| { // 右列：SQL 预览面板
+        egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0_f32, pal.border)).inner_margin(egui::Margin::same(12.0)).show(&mut cols[1], |ui| { // 右列：SQL 预览面板
             let sql = { // 计算生成的 SQL
                 let q = match &app.tabs[idx].kind { TabKind::QueryBuilder(q) => q, _ => return }; // 取查询构建文档
                 build_sql(q) // 构建 SQL 文本
@@ -114,22 +114,26 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制查�
 } // if 结束
 // draw 结束
 fn build_sql(q: &crate::app::QbDoc) -> String { // 函数 build_sql
-    let cols: Vec<String> = q.cols.iter().filter(|(_, on)| *on).map(|(c, _)| format!("\"{}\"", c)).collect(); // 选中的列（加引号）
+    let cols: Vec<String> = q.cols.iter().filter(|(_, on)| *on).map(|(c, _)| crate::db::quote_ident(c)).collect(); // 选中的列（安全转义）
     let collist = if cols.is_empty() { "*".to_string() } else { cols.join(", ") }; // 列清单或 *
-    let mut sql = format!("SELECT {} FROM \"{}\"", collist, q.table); // 基础 SELECT 语句
+    let mut sql = format!("SELECT {} FROM {}", collist, crate::db::quote_ident(&q.table)); // 基础 SELECT 语句
     if !q.where_col.trim().is_empty() { // 若有筛选列
-        let val = if q.where_op == "LIKE" { // 条件值处理
-            format!("'%{}%'", q.where_val) // LIKE：两端加 %
+        let op = match q.where_op.as_str() { // 运算符白名单
+            ">" | "<" | ">=" | "<=" | "LIKE" | "!=" => q.where_op.as_str(), // 允许
+            _ => "=", // 其它一律回退
+        }; // match 结束
+        let val = if op == "LIKE" { // 条件值处理
+            format!("'%{}%'", q.where_val.replace('\'', "''")) // LIKE：转义单引号
         } else if q.where_val.parse::<f64>().is_ok() { // 否则若可解析为数字
             q.where_val.clone() // 直接使用数字
         } else { // 否则
             format!("'{}'", q.where_val.replace('\'', "''")) // 加引号并转义单引号
         }; // 条件值结束
-        sql.push_str(&format!(" WHERE \"{}\" {} {}", q.where_col, q.where_op, val)); // 追加 WHERE 子句
+        sql.push_str(&format!(" WHERE {} {} {}", crate::db::quote_ident(q.where_col.trim()), op, val)); // 追加 WHERE 子句
     } // if 结束
     if !q.order_col.trim().is_empty() { // 若有排序列
-        sql.push_str(&format!(" ORDER BY \"{}\" {}", q.order_col, if q.desc { "DESC" } else { "ASC" })); // 追加 ORDER BY
+        sql.push_str(&format!(" ORDER BY {} {}", crate::db::quote_ident(q.order_col.trim()), if q.desc { "DESC" } else { "ASC" })); // 追加 ORDER BY
     } // if 结束
-    if let Ok(n) = q.limit.parse::<i64>() { sql.push_str(&format!(" LIMIT {}", n)); } // 若有 LIMIT 则追加
+    if let Ok(n) = q.limit.parse::<i64>() { sql.push_str(&format!(" LIMIT {}", n.clamp(0, 1_000_000))); } // 若 LIMIT 合法则限幅
     sql // 返回 SQL
 } // build_sql 结束

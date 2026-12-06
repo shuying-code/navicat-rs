@@ -8,6 +8,7 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制查�
     let mut beautify = false; // 是否美化 SQL
     let mut save_snippet = false; // 是否保存为片段
     let mut active_result: Option<usize> = None; // 待激活的结果索引
+    let mut load_more = false; // 是否展开更多结果行
 
     let conn_id = match &app.tabs[idx].kind { // 取连接 id
         TabKind::Query(q) => q.conn_id.clone(), // 查询标签取连接 id
@@ -15,7 +16,7 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制查�
     }; // match 结束
 
     egui::Frame::none().fill(pal.panel).inner_margin(egui::Margin::symmetric(8.0, 5.0)).show(ui, |ui| { // 顶部工具条面板
-        ui.horizontal(|ui| { // 横向布局
+        ui.horizontal_wrapped(|ui| { // 自动换行，兼容窄屏
             crate::ui::conn_badge(ui, app, &conn_id); // 连接徽标
             if ui.button(RichText::new("\u{25B6} 运行 (Ctrl+Enter)").color(pal.contrast_text(pal.success)).background_color(pal.success)).clicked() { run = true; } // 运行按钮（Ctrl+Enter）
             if ui.button("\u{1F50E} Explain").clicked() { explain = true; } // Explain 按钮
@@ -34,7 +35,7 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制查�
     let editor_h = (avail_h * 0.40).max(120.0); // 编辑器高度（占 40%，至少 120）
 
     // Editor
-    egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0, pal.border)).show(ui, |ui| { // 编辑器容器
+    egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0_f32, pal.border)).show(ui, |ui| { // 编辑器容器
         if let TabKind::Query(q) = &mut app.tabs[idx].kind { // 取可变查询标签
             let resp = ui.add_sized( // 多行代码编辑器
                 [ui.available_width(), editor_h - 8.0], // 尺寸
@@ -60,10 +61,10 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制查�
         ui.horizontal(|ui| { // 横向布局
             if let TabKind::Query(q) = &app.tabs[idx].kind { // 取查询标签
                 for (i, r) in q.results.iter().enumerate() { // 遍历结果集
-                    let label = if let Some(e) = &r.error { // 结果标签文字
+                    let label = if r.error.is_some() { // 结果标签文字
                         format!("结果 {}  \u{2716} 错误", i + 1) // 错误结果标签
                     } else if r.is_select { // SELECT 结果标签
-                        format!("结果 {}  ({} 行)", i + 1, r.rows.len()) // DML 结果标签
+                        format!("结果 {}  ({} 行{})", i + 1, r.rows.len(), if r.truncated { "，已截断" } else { "" }) // SELECT 结果标签
                     } else { // 否则
                         format!("语句 {}  ({} 行)", i + 1, r.affected) // if 结束
                     }; // 是否当前激活结果
@@ -82,7 +83,8 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制查�
             if let TabKind::Query(q) = &app.tabs[idx].kind { // 激活索引限幅
                 let ar = q.active_result.min(q.results.len().saturating_sub(1)); // 取激活结果
                 if let Some(r) = q.results.get(ar) { // 渲染结果表
-                    render_result(ui, &pal, r); // if 结束
+                    let visible = q.visible_rows.get(ar).copied().unwrap_or(crate::app::QUERY_PAGE_ROWS); // 已展开行数
+                    if render_result_limited(ui, &pal, r, visible) { load_more = true; } // 点击“显示更多”
                 } // if 结束
             } // 容器结束
         }); // if 结束
@@ -96,7 +98,7 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制查�
             if !sql.trim().is_empty() && !app.store.history.contains(&sql) { // 若非空且不在历史中
                 app.store.history.insert(0, sql); // 插入历史首部
                 if app.store.history.len() > 50 { app.store.history.truncate(50); } // 限制历史 50 条
-                app.store.save(); // 保存历史
+                app.store.save_ignore_error(); // 保存历史
             } // if 结束
         } // if 结束
     } // if 结束
@@ -106,6 +108,7 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制查�
             let sql = format!("EXPLAIN QUERY PLAN {}", first); // 构造 EXPLAIN QUERY PLAN
             let res = if let Some(eng) = app.engines.get(&q.conn_id) { eng.query(&sql) } else { Default::default() }; // 执行计划查询
             q.results = vec![explain_tree(&res)]; // 以计划树作为结果
+            q.visible_rows = vec![q.results[0].rows.len().min(crate::app::QUERY_PAGE_ROWS)]; // 重置分批显示
             q.active_result = 0; // 激活结果 0
             q.message = "执行计划（可视化）".into(); // 设置消息
         } // if 结束
@@ -124,6 +127,16 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制查�
     } // if 结束
     if let Some(i) = active_result { // 若切换激活结果
         if let TabKind::Query(q) = &mut app.tabs[idx].kind { q.active_result = i; } // 写回激活索引
+    } // if 结束
+    if load_more { // 展开下一批行
+        if let TabKind::Query(q) = &mut app.tabs[idx].kind { // 取查询标签
+            let ar = q.active_result.min(q.results.len().saturating_sub(1)); // 当前结果
+            if q.visible_rows.len() < q.results.len() { q.visible_rows.resize(q.results.len(), 0); } // 对齐长度
+            if let Some(result) = q.results.get(ar) { // 当前结果存在
+                let current = q.visible_rows.get(ar).copied().unwrap_or(crate::app::QUERY_PAGE_ROWS); // 当前行数
+                if let Some(slot) = q.visible_rows.get_mut(ar) { *slot = (current + crate::app::QUERY_PAGE_ROWS).min(result.rows.len()); } // 增加一批
+            } // if 结束
+        } // if 结束
     } // if 结束
 } // draw 结束
 
@@ -174,21 +187,31 @@ fn explain_tree(res: &crate::db::QueryResult) -> crate::db::QueryResult { // 将
 } // 函数结束
 
 pub fn render_result(ui: &mut egui::Ui, pal: &crate::theme::Palette, r: &crate::db::QueryResult) { // 渲染查询结果为网格
+    let _ = render_result_limited(ui, pal, r, usize::MAX); // 完整渲染
+} // 函数结束
+
+pub fn render_result_limited(ui: &mut egui::Ui, pal: &crate::theme::Palette, r: &crate::db::QueryResult, max_rows: usize) -> bool { // 渲染限定行数的查询结果
     if let Some(e) = &r.error { // 若有错误
         ui.colored_label(pal.danger, format!("\u{2716} {}", e)); // 红色错误文字
-        return; // 返回
+        return false; // 返回
     } // if 结束
     if !r.is_select { // 若非 SELECT
         ui.label(RichText::new(format!("\u{2714} 执行成功，{} 行受影响，用时 {:.1} ms", r.affected, r.elapsed_ms)).color(pal.success)); // 显示受影响行数与耗时
-        return; // 返回
+        return false; // 返回
     } // if 结束
+    if r.truncated { // UI 结果行数达到上限
+        ui.colored_label(pal.warn, format!("结果已截断，仅显示前 {} 行；请加 LIMIT 或使用导出获取完整数据。", r.rows.len())); // 明确提示
+        ui.add_space(4.0); // 间距
+    } // if 结束
+    let shown = max_rows.min(r.rows.len()); // 本批显示行数
+    let mut more = false; // 是否请求更多行
     egui::ScrollArea::both().id_source(("res", r.statement.len())).auto_shrink([false, false]).show(ui, |ui| { // 双向滚动区
         egui::Grid::new("resgrid").striped(true).min_col_width(50.0).spacing([1.0, 1.0]).show(ui, |ui| { // 结果网格
             for c in &r.columns { // 遍历列
                 ui.label(RichText::new(c).size(12.0).strong().color(pal.text)); // 列名
             } // for 结束
             ui.end_row(); // 换行
-            for row in r.rows.iter() { // 遍历行
+            for row in r.rows.iter().take(shown) { // 只布局当前批次
                 for v in row { // 遍历单元格
                     match v { // 匹配单元格值
                         Some(s) => { ui.label(RichText::new(s).size(12.0)); } // 有值则显示
@@ -199,7 +222,13 @@ pub fn render_result(ui: &mut egui::Ui, pal: &crate::theme::Palette, r: &crate::
             } // for 结束
         }); // 网格结束
     }); // 滚动区结束
-    let _ = pal; // 忽略未使用变量
+    if shown < r.rows.len() { // 还有未显示的数据
+        ui.horizontal(|ui| { // 分页条
+            ui.label(RichText::new(format!("已显示 {shown} / {} 行", r.rows.len())).size(11.0).color(pal.text_dim)); // 进度
+            if ui.button(format!("显示更多 (+{})", crate::app::QUERY_PAGE_ROWS)).clicked() { more = true; } // 展开下一批
+        }); // 横向结束
+    } // if 结束
+    more // 返回是否点击了更多
 } // 函数结束
 
 /// Non-destructive SQL pretty-printer: uppercases keywords *outside* string

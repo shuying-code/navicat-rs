@@ -25,7 +25,7 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制表�
     }); // 工具条面板结束
     ui.separator(); // 分隔线
 
-    egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0, pal.border)).inner_margin(egui::Margin::same(12.0)).show(ui, |ui| { // 主体编辑面板
+    egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0_f32, pal.border)).inner_margin(egui::Margin::same(12.0)).show(ui, |ui| { // 主体编辑面板
         let d = match &mut app.tabs[idx].kind { TabKind::Designer(d) => d, _ => return }; // 取可变的设计器文档
         ui.horizontal(|ui| { // 横向布局
             ui.label("表名:"); // “表名”标签

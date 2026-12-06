@@ -47,7 +47,7 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制 ER 
         if let (Some(cp), Some(pp)) = (e.pos.get(child), e.pos.get(parent)) { // 取两端坐标
             let c = origin + Vec2::new(cp.0 + 100.0, cp.1 + 20.0) * zoom; // 子表端坐标
             let p = origin + Vec2::new(pp.0 + 100.0, pp.1 + 20.0) * zoom; // 父表端坐标
-            painter.line_segment([c, p], Stroke::new(1.4, pal.accent.gamma_multiply(0.7))); // 绘制关系连线
+            painter.line_segment([c, p], Stroke::new(1.4_f32, pal.accent.gamma_multiply(0.7))); // 绘制关系连线
             painter.circle_filled(p, 3.0, pal.accent); // 在父端画圆点
         } // if 结束
     } // for 结束
@@ -62,7 +62,7 @@ pub fn draw(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 绘制 ER 
         let h = head_h + row_h * cols.len() as f32 + 6.0 * zoom; // 框总高
         let rect = Rect::from_min_size(origin + Vec2::new(p.0, p.1) * zoom, Vec2::new(w, h)); // 表框矩形
         painter.rect_filled(rect, 6.0, pal.panel); // 填充表框
-        painter.rect_stroke(rect, 6.0, Stroke::new(1.2, pal.border)); // 描边
+        painter.rect_stroke(rect, 6.0, Stroke::new(1.2_f32, pal.border)); // 描边
         let head = Rect::from_min_size(rect.min, Vec2::new(w, head_h)); // 表头矩形
         painter.rect_filled(head, 6.0, pal.accent); // 填充表头
         painter.text(head.center(), egui::Align2::CENTER_CENTER, name, egui::FontId::proportional(13.0 * zoom.min(1.3)), Color32::WHITE); // 绘制表名

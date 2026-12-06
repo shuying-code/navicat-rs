@@ -105,6 +105,9 @@ fn transfer(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 tra
             ui.label("过滤条件 (WHERE)"); // 语句
             ui.add(egui::TextEdit::singleline(&mut t.where_clause).desired_width(300.0).hint_text("如 country = 'China'（可留空）")); // 语句
             ui.end_row(); // 语句
+            ui.label("安全选项"); // 语句
+            ui.checkbox(&mut t.overwrite, "允许删除并覆盖同名目标表（危险）"); // 默认拒绝覆盖
+            ui.end_row(); // 语句
         }); // 语句
         ui.add_space(4.0); // 语句
         ui.label(RichText::new("字段映射（勾选要传输的列）").strong()); // 语句
@@ -118,16 +121,21 @@ fn transfer(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 tra
         if !t.status.is_empty() { ui.add_space(6.0); ui.colored_label(pal.success, &t.status); } // 条件分支
     }); // 语句
     if go { // 条件分支
-        let (src, dst, table, dst_table, cols, whr) = match &app.tabs[idx].kind { TabKind::Transfer(t) => (t.src_conn.clone(), t.dst_conn.clone(), t.table.clone(), t.dst_table.clone(), t.cols.clone(), t.where_clause.clone()), _ => return }; // 匹配分支
+        let (src, dst, table, dst_table, cols, whr, overwrite) = match &app.tabs[idx].kind { TabKind::Transfer(t) => (t.src_conn.clone(), t.dst_conn.clone(), t.table.clone(), t.dst_table.clone(), t.cols.clone(), t.where_clause.clone(), t.overwrite), _ => return }; // 匹配分支
         app.ensure_engine(&dst); // 语句
         let selected: Vec<String> = cols.into_iter().filter(|(_, s)| *s).map(|(c, _)| c).collect(); // 变量 selected
-        let res = do_transfer(app, &src, &dst, &table, &dst_table, &selected, &whr); // 变量 res
+        let target_exists = app.engines.get(&dst).map(|e| !e.columns(&dst_table).is_empty()).unwrap_or(false); // 目标是否已有同名表
+        let res = if target_exists && !overwrite { // 默认阻止误删
+            format!("目标表 {} 已存在，已阻止覆盖；确认需要覆盖时请勾选“允许删除并覆盖同名目标表”", dst_table) // 安全提示
+        } else { // 明确允许覆盖
+            do_transfer(app, &src, &dst, &table, &dst_table, &selected, &whr, overwrite) // 执行传输
+        }; // if 结束
         if let TabKind::Transfer(t) = &mut app.tabs[idx].kind { t.status = res.clone(); } // 条件分支
         app.log(res); // 语句
     } // 块结束
 } // 块结束
 
-fn do_transfer(app: &mut NavicatApp, src: &str, dst: &str, table: &str, dst_table: &str, selected: &[String], where_clause: &str) -> String { // 函数 do_transfer
+fn do_transfer(app: &mut NavicatApp, src: &str, dst: &str, table: &str, dst_table: &str, selected: &[String], where_clause: &str, overwrite: bool) -> String { // 函数 do_transfer
     let dst_table = if dst_table.trim().is_empty() { table } else { dst_table }; // 变量 dst_table
     let (create_sql, columns, rows) = { // 调用 let
         let se = match app.engines.get(src) { Some(e) => e, None => return "源未连接".into() }; // 变量 se
@@ -141,28 +149,51 @@ fn do_transfer(app: &mut NavicatApp, src: &str, dst: &str, table: &str, dst_tabl
         }; // 块结束
         let whr = if where_clause.trim().is_empty() { String::new() } else { format!(" WHERE {}", where_clause) }; // 变量 whr
         let colsel: Vec<String> = columns.iter().map(|c| db::quote_ident(&c.name)).collect(); // 变量 colsel
-        let q = se.query(&format!("SELECT {} FROM {}{}", colsel.join(", "), db::quote_ident(table), whr)); // 变量 q
+        let q = se.query_all(&format!("SELECT {} FROM {}{}", colsel.join(", "), db::quote_ident(table), whr)); // 变量 q
+        if let Some(err) = q.error { return format!("读取源表失败: {err}"); } // 读取失败
         (create_sql, columns, q.rows) // 语句
     }; // 块结束
     let de = match app.engines.get(dst) { Some(e) => e, None => return "目标未连接".into() }; // 变量 de
-    let _ = de.conn.execute(&format!("DROP TABLE IF EXISTS {}", db::quote_ident(dst_table)), []); // 变量 _
+    if !overwrite && !de.columns(dst_table).is_empty() { // 防御性检查
+        return "目标表已存在；未勾选覆盖选项".into(); // 阻止误删
+    } // if 结束
+    if let Err(e) = de.conn.execute_batch("BEGIN IMMEDIATE") { // 开启写事务
+        return format!("无法开始事务: {e}"); // 返回错误
+    } // if 结束
     // create table under the target name
     let create_sql = rename_create_table(&create_sql, dst_table); // 变量 create_sql
-    if !create_sql.is_empty() { // 条件分支
-        if let Err(e) = de.conn.execute(&create_sql, []) { return format!("建表失败: {e}"); } // 条件分支
-    } // 块结束
-    let colnames: Vec<String> = columns.iter().map(|c| c.name.clone()).collect(); // 变量 colnames
-    let mut n = 0; // 变量 n
-    for row in &rows { // 循环
-        if de.insert_row(dst_table, &colnames, row).is_ok() { n += 1; } // 条件分支
-    } // 块结束
-    format!("传输完成: {} 行 · {} 列 -> {}", n, colnames.len(), dst_table) // 语句
+    let result = (|| -> anyhow::Result<usize> { // 事务内执行
+        de.conn.execute(&format!("DROP TABLE IF EXISTS {}", db::quote_ident(dst_table)), [])?; // 删除目标
+        if !create_sql.is_empty() { // 有源建表语句
+            de.conn.execute(&create_sql, [])?; // 创建目标表
+        } // if 结束
+        let colnames: Vec<String> = columns.iter().map(|c| c.name.clone()).collect(); // 变量 colnames
+        let mut n = 0; // 变量 n
+        for row in &rows { // 循环
+            de.insert_row(dst_table, &colnames, row)?; // 失败则整体回滚
+            n += 1; // 计数
+        } // 块结束
+        Ok(n) // 返回写入行数
+    })(); // 执行
+    match result { // 提交或回滚
+        Ok(n) => { // 成功
+            if let Err(e) = de.conn.execute_batch("COMMIT") { // 提交
+                let _ = de.conn.execute_batch("ROLLBACK"); // 尽力回滚
+                return format!("提交失败，已回滚: {e}"); // 返回错误
+            } // if 结束
+            format!("传输完成: {} 行 · {} 列 -> {}", n, columns.len(), dst_table) // 成功消息
+        } // 分支结束
+        Err(e) => { // 任一步失败
+            let _ = de.conn.execute_batch("ROLLBACK"); // 撤销删除/建表/写入
+            format!("传输失败，已回滚: {e}") // 返回错误
+        } // 分支结束
+    } // match 结束
 } // 块结束
 
 fn rename_create_table(create_sql: &str, new_name: &str) -> String { // 函数 rename_create_table
     if create_sql.is_empty() { return String::new(); } // 条件分支
     // Replace the first occurrence of CREATE TABLE <name> with the new name.
-    if let Some(pos) = create_sql.to_uppercase().find("CREATE TABLE") { // 条件分支
+    if let Some(pos) = create_sql.as_bytes().windows("CREATE TABLE".len()).position(|w| w.eq_ignore_ascii_case(b"CREATE TABLE")) { // 按 ASCII 字节查找，避免 Unicode 大小写改变索引
         let after = &create_sql[pos + "CREATE TABLE".len()..]; // 变量 after
         let trimmed = after.trim_start(); // 变量 trimmed
         // find end of table token (up to '(' )
@@ -213,7 +244,12 @@ fn export(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 expor
 fn do_export(app: &NavicatApp, conn_id: &str, table: &str, fmt: &str, path: &str) -> String { // 函数 do_export
     let e = match app.engines.get(conn_id) { Some(e) => e, None => return "未连接".into() }; // 变量 e
     if table.is_empty() { return "请选择表".into(); } // 条件分支
-    let r = e.query(&format!("SELECT * FROM {}", db::quote_ident(table))); // 变量 r
+    if path.trim().is_empty() { return "导出路径不能为空".into(); } // 条件分支
+    if e.path != ":memory:" && !e.path.is_empty() && crate::fsutil::same_path(std::path::Path::new(&e.path), std::path::Path::new(path)) { // 防止覆盖当前数据库
+        return "导出路径不能是当前数据库文件".into(); // 返回错误
+    } // if 结束
+    let r = e.query_all(&format!("SELECT * FROM {}", db::quote_ident(table))); // 导出需要完整结果
+    if let Some(err) = &r.error { return format!("读取失败: {err}"); } // 查询失败时不覆盖输出文件
     let content = match fmt { // 变量 content
         "JSON" => { // 匹配分支
             let arr: Vec<serde_json::Value> = r.rows.iter().map(|row| { // 变量 arr
@@ -270,9 +306,21 @@ fn do_export(app: &NavicatApp, conn_id: &str, table: &str, fmt: &str, path: &str
 } // 块结束
 
 fn csv_escape(s: &str) -> String { // 函数 csv_escape
-    if s.contains(',') || s.contains('"') || s.contains('\n') { // 条件分支
-        format!("\"{}\"", s.replace('"', "\"\"")) // 语句
-    } else { s.to_string() } // 语句
+    let neutralized = csv_neutralize_formula(s); // 防止 Excel/WPS 公式注入
+    if neutralized.contains(',') || neutralized.contains('"') || neutralized.contains('\n') || neutralized.contains('\r') { // 条件分支
+        format!("\"{}\"", neutralized.replace('"', "\"\"")) // 语句
+    } else { neutralized } // 语句
+} // 块结束
+fn csv_neutralize_formula(s: &str) -> String { // 中和电子表格公式前缀
+    let trimmed = s.trim_start_matches([' ', '\t']); // 允许前导空白后的危险字符
+    let first = trimmed.chars().next(); // 首个有效字符
+    let dangerous = matches!(first, Some('=' | '+' | '@' | '\t' | '\r')) // 常见公式前缀
+        || (first == Some('-') && s.parse::<f64>().is_err()); // 负号不是普通数字
+    if dangerous { // 需要按文本处理
+        format!("'{s}") // 前导单引号让 Excel/WPS 按文本显示
+    } else { // 普通值
+        s.to_string() // 原样返回
+    } // if 结束
 } // 块结束
 fn html_escape(s: &str) -> String { // 函数 html_escape
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;") // 语句
@@ -324,14 +372,20 @@ fn import(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 impor
 } // 块结束
 
 fn do_import(app: &NavicatApp, conn_id: &str, table: &str, path: &str, fmt: &str) -> String { // 函数 do_import
+    const MAX_IMPORT_BYTES: u64 = 128 * 1024 * 1024; // 限制单次导入文件大小，避免老设备内存耗尽
     let e = match app.engines.get(conn_id) { Some(e) => e, None => return "未连接".into() }; // 变量 e
+    match std::fs::metadata(path) { // 读取文件元数据
+        Ok(meta) if meta.len() > MAX_IMPORT_BYTES => return format!("文件过大（{} MiB），单次导入上限为 128 MiB", meta.len() / 1024 / 1024), // 拒绝超大文件
+        Err(err) => return format!("读取失败: {err}"), // 文件不可读
+        _ => {} // 大小合法
+    } // match 结束
     let content = match std::fs::read_to_string(path) { Ok(c) => c, Err(err) => return format!("读取失败: {err}") }; // 变量 content
     match fmt { // 分支匹配
         "SQL" => { // 匹配分支
-            let results = e.run_script(&content); // 变量 results
+            let results = e.run_script_atomic(&content); // 整段脚本失败时整体回滚
             let errs = results.iter().filter(|r| r.error.is_some()).count(); // 变量 errs
             if let Some(first) = results.iter().find(|r| r.error.is_some()) { // 条件分支
-                return format!("SQL 导入：{} 条语句，{} 条出错：{}", results.len(), errs, first.error.clone().unwrap_or_default()); // 返回
+                return format!("SQL 导入失败，已回滚：{} 条语句，{} 条出错：{}", results.len(), errs, first.error.clone().unwrap_or_default()); // 返回
             } // 块结束
             format!("SQL 导入完成: {} 条语句", results.len()) // 语句
         } // 块结束
@@ -344,14 +398,39 @@ fn do_import(app: &NavicatApp, conn_id: &str, table: &str, path: &str, fmt: &str
         } // 块结束
         _ => { // 匹配分支
             if table.is_empty() { return "请选择目标表".into(); } // 条件分支
-            let mut lines = content.lines(); // 变量 lines
-            let header: Vec<String> = match lines.next() { Some(h) => parse_csv_line(h).into_iter().map(|s| s.trim().to_string()).collect(), None => return "空文件".into() }; // 变量 header
+            let mut rdr = csv::ReaderBuilder::new().has_headers(true).flexible(true).from_reader(content.as_bytes()); // 使用标准 CSV 解析器
+            let header: Vec<String> = match rdr.headers() { // 读取表头
+                Ok(h) => h.iter().enumerate().map(|(i, s)| { // 处理 BOM 与空白
+                    let s = if i == 0 { s.trim_start_matches('\u{FEFF}') } else { s }; // 首列去 BOM
+                    s.trim().to_string() // 去空白
+                }).collect(), // 收集表头
+                Err(err) => return format!("CSV 表头解析失败: {err}"), // 错误
+            }; // match 结束
+            if header.is_empty() || header.iter().all(|h| h.is_empty()) { return "空文件或表头为空".into(); } // 空文件
+            if let Err(err) = e.conn.execute_batch("BEGIN IMMEDIATE") { return format!("无法开始事务: {err}"); } // 批量导入事务
             let mut n = 0; // 变量 n
-            for line in lines { // 循环
-                if line.trim().is_empty() { continue; } // 条件分支
-                let vals: Vec<Option<String>> = parse_csv_line(line).into_iter().map(|v| if v.is_empty() { None } else { Some(v) }).collect(); // 变量 vals
-                if e.insert_row(table, &header, &vals).is_ok() { n += 1; } // 条件分支
+            for (line_no, record) in rdr.records().enumerate() { // 逐条解析（支持引号内换行）
+                let record = match record { // 解析结果
+                    Ok(r) => r, // 成功
+                    Err(err) => { // 失败
+                        let _ = e.conn.execute_batch("ROLLBACK"); // 回滚已导入行
+                        return format!("CSV 第 {} 行解析失败: {err}", line_no + 2); // 返回行号
+                    } // 分支结束
+                }; // match 结束
+                if record.iter().all(|v| v.is_empty()) { continue; } // 跳过空行
+                let vals: Vec<Option<String>> = header.iter().enumerate().map(|(i, _)| { // 按表头对齐
+                    record.get(i).map(|v| v.to_string()).filter(|v| !v.is_empty()) // 空字符串按 NULL
+                }).collect(); // 收集值
+                if let Err(err) = e.insert_row(table, &header, &vals) { // 写入
+                    let _ = e.conn.execute_batch("ROLLBACK"); // 整批回滚
+                    return format!("CSV 第 {} 行导入失败: {err}", line_no + 2); // 返回错误
+                } // if 结束
+                n += 1; // 计数
             } // 块结束
+            if let Err(err) = e.conn.execute_batch("COMMIT") { // 提交
+                let _ = e.conn.execute_batch("ROLLBACK"); // 尽力回滚
+                return format!("CSV 导入提交失败，已回滚: {err}"); // 返回错误
+            } // if 结束
             format!("导入完成: {} 行 -> {}", n, table) // 语句
         } // 块结束
     } // 块结束
@@ -377,32 +456,23 @@ pub fn import_json_text(e: &crate::db::SqliteEngine, table: &str, content: &str)
             for k in obj.keys() { if !cols.contains(k) { cols.push(k.clone()); } } // 循环
         } // 块结束
     } // 块结束
+    if let Err(err) = e.conn.execute_batch("BEGIN IMMEDIATE") { return Err(format!("无法开始事务: {err}")); } // 开启事务
     let mut n = 0; // 变量 n
     for item in items { // 循环
         if let Some(obj) = item.as_object() { // 条件分支
             let vals: Vec<Option<String>> = cols.iter().map(|c| obj.get(c).and_then(json_val_to_string)).collect(); // 变量 vals
-            if e.insert_row(table, &cols, &vals).is_ok() { n += 1; } // 条件分支
+            if let Err(err) = e.insert_row(table, &cols, &vals) { // 写入
+                let _ = e.conn.execute_batch("ROLLBACK"); // 整批回滚
+                return Err(format!("JSON 第 {} 条导入失败: {err}", n + 1)); // 返回错误
+            } // if 结束
+            n += 1; // 计数
         } // 块结束
     } // 块结束
+    if let Err(err) = e.conn.execute_batch("COMMIT") { // 提交
+        let _ = e.conn.execute_batch("ROLLBACK"); // 尽力回滚
+        return Err(format!("JSON 导入提交失败，已回滚: {err}")); // 返回错误
+    } // if 结束
     Ok(n) // 调用 Ok
-} // 块结束
-
-fn parse_csv_line(line: &str) -> Vec<String> { // 函数 parse_csv_line
-    let mut out = Vec::new(); // 变量 out
-    let mut cur = String::new(); // 变量 cur
-    let mut in_q = false; // 变量 in_q
-    let mut chars = line.chars().peekable(); // 变量 chars
-    while let Some(c) = chars.next() { // 循环
-        if in_q { // 条件分支
-            if c == '"' { // 条件分支
-                if chars.peek() == Some(&'"') { cur.push('"'); chars.next(); } else { in_q = false; } // 条件分支
-            } else { cur.push(c); } // 语句
-        } else if c == '"' { in_q = true; } // 条件分支
-        else if c == ',' { out.push(cur.clone()); cur.clear(); } // 条件分支
-        else { cur.push(c); } // 否则分支
-    } // 块结束
-    out.push(cur); // 语句
-    out // 语句
 } // 块结束
 
 // ---------------- Backup ----------------
@@ -438,12 +508,10 @@ fn backup(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 backu
         app.log(status); // 语句
     } // 块结束
     if do_restore { // 条件分支
-        let status = if dbfile.is_empty() { // 变量 status
-            // In-memory: load backup snapshot and replay its SQL into the live memory engine.
-            restore_into_memory(app, &conn_id, &path) // 调用 restore_into_memory
-        } else { // 语句
-            app.engines.remove(&conn_id); // 语句
-            match std::fs::copy(&path, &dbfile) { Ok(_) => { app.ensure_engine(&conn_id); format!("已从 {} 还原", path) } Err(e) => format!("还原失败: {e}") } // 分支匹配
+        let status = if dbfile.is_empty() { // 内存库
+            restore_into_memory(app, &conn_id, &path) // 使用 SQLite 在线备份 API
+        } else { // 文件库
+            restore_file_db(app, &conn_id, &dbfile, &path) // 校验后原子替换
         }; // 块结束
         if let TabKind::Backup(b) = &mut app.tabs[idx].kind { b.status = status.clone(); } // 条件分支
         app.log(status); // 语句
@@ -451,52 +519,156 @@ fn backup(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 backu
 } // 块结束
 
 fn restore_into_memory(app: &mut NavicatApp, conn_id: &str, path: &str) -> String { // 函数 restore_into_memory
-    let src = match crate::db::SqliteEngine::open(path) { Ok(e) => e, Err(err) => return format!("打开备份失败: {err}") }; // 变量 src
-    let script = src.dump_sql(None); // 变量 script
-    let e = match app.engines.get(conn_id) { Some(e) => e, None => return "未连接".into() }; // 变量 e
-    // Drop existing schema in the live memory DB so restore reflects the backup exactly.
-    let mut drops = Vec::new(); // 变量 drops
-    if let Ok(mut st) = e.conn.prepare("SELECT type, name FROM sqlite_master WHERE type IN ('view','table') AND name NOT LIKE 'sqlite_%'") { // 条件分支
-        if let Ok(mut rows) = st.query([]) { // 条件分支
-            while let Ok(Some(r)) = rows.next() { // 循环
-                let ty: String = r.get(0).unwrap_or_default(); // 变量 ty
-                let nm: String = r.get(1).unwrap_or_default(); // 变量 nm
-                drops.push(format!("DROP {} IF EXISTS {}", if ty == "view" { "VIEW" } else { "TABLE" }, db::quote_ident(&nm))); // 语句
-            } // 块结束
-        } // 块结束
-    } // 块结束
-    for d in drops { let _ = e.conn.execute(&d, []); } // 循环
-    let results = e.run_script(&script); // 变量 results
-    let errs = results.iter().filter(|r| r.error.is_some()).count(); // 变量 errs
-    if errs == 0 { format!("已从 {} 还原（内存库，{} 条语句）", path, results.len()) } else { format!("还原完成，{} 条语句出错", errs) } // 条件分支
+    if !std::path::Path::new(path).is_file() { return format!("备份文件不存在: {path}"); } // 防止 SQLite 自动建空文件
+    let src = match crate::db::SqliteEngine::open_read_only(path) { Ok(e) => e, Err(err) => return format!("打开备份失败: {err}") }; // 只读打开备份
+    if !src.integrity_check().to_lowercase().contains("ok") { return "备份完整性检查失败，未执行还原".into(); } // 校验备份
+    if !app.engines.contains_key(conn_id) { return "未连接".into(); } // 目标连接必须已打开
+    let mut restored = match crate::db::SqliteEngine::open_memory() { // 先恢复到独立内存库
+        Ok(e) => e, // 成功
+        Err(err) => return format!("创建还原目标失败: {err}"), // 失败
+    }; // match 结束
+    let backup = match rusqlite::backup::Backup::new(&src.conn, &mut restored.conn) { // 在线备份 API
+        Ok(b) => b, // 成功
+        Err(err) => return format!("还原失败: {err}"), // 失败
+    }; // match 结束
+    let copied = backup.run_to_completion(50, std::time::Duration::from_millis(20), None); // 分块复制
+    drop(backup); // 释放目标连接借用
+    if let Err(err) = copied { return format!("还原失败，原内存库未替换: {err}"); } // 失败时目标仍独立
+    if !restored.integrity_check().to_lowercase().contains("ok") { return "还原后的内存库完整性检查失败，未替换".into(); } // 最终校验
+    let _ = restored.conn.pragma_update(None, "foreign_keys", "ON"); // 恢复外键设置
+    app.engines.insert(conn_id.to_string(), restored); // 校验完成后一次性替换
+    format!("已从 {} 还原（内存库，SQLite 在线备份）", path) // 成功消息
 } // 块结束
+
+fn restore_file_db(app: &mut NavicatApp, conn_id: &str, dbfile: &str, backup_path: &str) -> String { // 校验并安全还原文件库
+    let src = std::path::Path::new(backup_path); // 备份源
+    let dst = std::path::Path::new(dbfile); // 当前数据库
+    if !src.is_file() { return format!("备份文件不存在: {backup_path}"); } // 检查存在
+    if crate::fsutil::same_path(src, dst) { // 同路径会截断数据库
+        return "备份路径与当前数据库是同一个文件，已拒绝还原".into(); // 阻止自覆盖
+    } // if 结束
+    let check = match crate::db::SqliteEngine::open_read_only(backup_path) { // 只读校验备份，不修改源文件
+        Ok(c) => c, // 成功
+        Err(err) => return format!("备份文件不是有效 SQLite 数据库: {err}"), // 失败
+    }; // match 结束
+    if !check.integrity_check().to_lowercase().contains("ok") { // 完整性检查
+        return "备份完整性检查失败，未执行还原".into(); // 中止
+    } // if 结束
+    drop(check); // 关闭校验连接
+    let safety = format!("{dbfile}.before-restore"); // 当前库安全快照
+    if let Some(e) = app.engines.get(conn_id) { // 当前引擎
+        let _ = e.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"); // 尽力把 WAL 合并回主库
+        if let Err(err) = e.vacuum_into(&safety) { // 先备份当前库
+            return format!("还原前备份失败，已中止: {err}"); // 不冒险
+        } // if 结束
+    } // if 结束
+    app.engines.remove(conn_id); // 关闭当前连接
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0); // 唯一后缀
+    let mut sidecars = match move_database_sidecars(dst, &stamp) { // 移走旧 WAL/SHM/journal
+        Ok(v) => v, // 成功
+        Err(err) => { // 失败
+            app.ensure_engine(conn_id); // 恢复连接
+            return format!("无法隔离旧数据库日志，已中止还原: {err}"); // 返回错误
+        } // 分支结束
+    }; // match 结束
+    let tmp = dst.with_file_name(format!(".{}.restore-{stamp}", dst.file_name().and_then(|s| s.to_str()).unwrap_or("navicat-rs.sqlite"))); // 临时文件
+    let result = (|| -> Result<(), String> { // 复制并原子替换
+        std::fs::copy(src, &tmp).map_err(|e| e.to_string())?; // 复制到临时文件
+        let f = std::fs::OpenOptions::new().write(true).open(&tmp).map_err(|e| e.to_string())?; // 打开临时文件
+        f.sync_all().map_err(|e| e.to_string())?; // 落盘
+        drop(f); // 关闭
+        let tmp_text = tmp.to_string_lossy().to_string(); // 临时文件路径
+        let verify = crate::db::SqliteEngine::open_read_only(&tmp_text).map_err(|e| e.to_string())?; // 只读校验临时副本
+        if !verify.integrity_check().to_lowercase().contains("ok") { return Err("临时副本完整性检查失败".into()); } // 校验
+        drop(verify); // 关闭
+        crate::fsutil::replace_file(&tmp, dst).map_err(|e| e.to_string())?; // 原子替换
+        crate::fsutil::restrict_file_permissions(dst); // 数据库文件仅当前用户可读写
+        Ok(()) // 成功
+    })(); // 执行
+    if let Err(err) = result { // 失败
+        let _ = std::fs::remove_file(&tmp); // 清理临时文件
+        restore_database_sidecars(&sidecars); // 放回旧的伴随文件
+        app.ensure_engine(conn_id); // 重新打开原库
+        return format!("还原失败，原数据库保持不变: {err}"); // 返回错误
+    } // if 结束
+    for (_, moved) in sidecars.drain(..) { let _ = std::fs::remove_file(moved); } // 新库已落地，旧伴随文件只保留安全快照中的内容
+    if !app.ensure_engine(conn_id) { // 新库无法打开
+        app.engines.remove(conn_id); // 清理
+        let recover = (|| -> Result<(), String> { // 从安全快照恢复
+            let tmp2 = dst.with_file_name(format!(".{}.recover-{stamp}", dst.file_name().and_then(|s| s.to_str()).unwrap_or("navicat-rs.sqlite"))); // 恢复临时文件
+            std::fs::copy(&safety, &tmp2).map_err(|e| e.to_string())?; // 复制安全快照
+            crate::fsutil::replace_file(&tmp2, dst).map_err(|e| e.to_string())?; // 替换
+            crate::fsutil::restrict_file_permissions(dst); // 收紧权限
+            Ok(()) // 成功
+        })(); // 执行
+        let _ = app.ensure_engine(conn_id); // 再打开
+        return match recover { // 返回恢复结果
+            Ok(_) => "还原后的数据库无法打开，已自动恢复还原前快照".into(), // 恢复成功
+            Err(err) => format!("还原后的数据库无法打开，自动恢复也失败: {err}；快照位于 {safety}"), // 恢复失败
+        }; // match 结束
+    } // if 结束
+    format!("已从 {} 还原；还原前快照: {}", backup_path, safety) // 成功消息
+} // 函数结束
+
+fn move_database_sidecars(dst: &std::path::Path, stamp: &u128) -> Result<Vec<(std::path::PathBuf, std::path::PathBuf)>, String> { // 隔离 SQLite 伴随文件
+    let parent = dst.parent().unwrap_or_else(|| std::path::Path::new(".")); // 目标目录
+    let base = dst.file_name().and_then(|s| s.to_str()).unwrap_or("navicat-rs.sqlite"); // 目标文件名
+    let mut moved = Vec::new(); // 已移动文件
+    for (index, suffix) in ["-wal", "-shm", "-journal"].iter().enumerate() { // SQLite 可能生成的副作用文件
+        let sidecar = std::path::PathBuf::from(format!("{}{suffix}", dst.to_string_lossy())); // 原路径
+        if !sidecar.is_file() { continue; } // 不存在则跳过
+        let backup = parent.join(format!(".{base}.sidecar-{stamp}-{index}")); // 唯一备份路径
+        if let Err(err) = std::fs::rename(&sidecar, &backup) { // 移走旧文件
+            restore_database_sidecars(&moved); // 恢复已移动文件
+            return Err(format!("{}: {err}", sidecar.display())); // 返回错误
+        } // if 结束
+        moved.push((sidecar, backup)); // 记录移动
+    } // for 结束
+    Ok(moved) // 返回移动集合
+} // 函数结束
+
+fn restore_database_sidecars(moved: &[(std::path::PathBuf, std::path::PathBuf)]) { // 还原伴随文件
+    for (original, backup) in moved.iter().rev() { // 逆序恢复
+        let _ = std::fs::rename(backup, original); // 尽力放回
+    } // for 结束
+} // 函数结束
 
 // ---------------- Monitor ----------------
 fn monitor(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 monitor
     let conn_id = match &app.tabs[idx].kind { TabKind::Monitor(m) => m.conn_id.clone(), _ => return }; // 变量 conn_id
     header(app, ui, &conn_id, "\u{1F4C8} 服务器监控"); // 调用 header
-    let stats: Vec<(String, String)> = if let Some(e) = app.engines.get(&conn_id) { // 变量 stats
-        let mut v = vec![ // 变量 v
-            ("SQLite 版本".into(), e.sqlite_version()), // 语句
-            ("页大小".into(), format!("{} 字节", e.pragma_i64("page_size"))), // 语句
-            ("页数量".into(), e.pragma_i64("page_count").to_string()), // 语句
-            ("空闲页".into(), e.pragma_i64("freelist_count").to_string()), // 语句
-            ("数据库大小".into(), format!("{} KB", e.db_file_size() / 1024)), // 语句
-            ("完整性检查".into(), e.integrity_check()), // 语句
-            ("journal_mode".into(), e.pragma_str("journal_mode")), // 语句
-            ("表数量".into(), e.objects().iter().filter(|o| o.kind == crate::model::ObjKind::Table).count().to_string()), // 语句
-        ]; // 语句
-        v.push(("连接数".into(), "1 (本进程)".into())); // 语句
-        v // 语句
-    } else { vec![("状态".into(), "未连接".into())] }; // 语句
+    let need = matches!(&app.tabs[idx].kind, TabKind::Monitor(m) if m.stats.is_empty()); // 首次打开或刷新后
+    if need { // 只在此刻执行可能很慢的 integrity_check
+        let stats = app.engines.get(&conn_id).map(monitor_stats).unwrap_or_else(|| vec![("状态".into(), "未连接".into())]); // 计算一次
+        if let TabKind::Monitor(m) = &mut app.tabs[idx].kind { m.stats = stats; } // 缓存
+    } // if 结束
+    let stats = match &app.tabs[idx].kind { TabKind::Monitor(m) => m.stats.clone(), _ => Vec::new() }; // 读取缓存
+    let mut refresh = false; // 是否刷新
     crate::ui::card(&app).show(ui, |ui| { // 调用 card
         egui::Grid::new("mongrid").num_columns(2).striped(true).spacing([16.0, 6.0]).show(ui, |ui| { // 调用 new
             for (k, v) in &stats { ui.label(RichText::new(k).strong()); ui.label(v); ui.end_row(); } // 循环
         }); // 语句
         ui.add_space(8.0); // 语句
-        if ui.button("\u{1F504} 刷新").clicked() { /* auto next frame */ } // 条件分支
+        if ui.button("\u{1F504} 刷新").clicked() { refresh = true; } // 手动刷新，不再每帧做完整扫描
     }); // 语句
+    if refresh { // 清空缓存，下一帧重新计算
+        if let TabKind::Monitor(m) = &mut app.tabs[idx].kind { m.stats.clear(); } // 清空
+    } // if 结束
 } // 块结束
+
+fn monitor_stats(e: &crate::db::SqliteEngine) -> Vec<(String, String)> { // 计算监控指标
+    vec![ // 指标列表
+        ("SQLite 版本".into(), e.sqlite_version()), // 版本
+        ("页大小".into(), format!("{} 字节", e.pragma_i64("page_size"))), // 页大小
+        ("页数量".into(), e.pragma_i64("page_count").to_string()), // 页数量
+        ("空闲页".into(), e.pragma_i64("freelist_count").to_string()), // 空闲页
+        ("数据库大小".into(), format!("{} KB", e.db_file_size() / 1024)), // 文件大小
+        ("完整性检查".into(), e.integrity_check()), // 完整性检查
+        ("journal_mode".into(), e.pragma_str("journal_mode")), // 日志模式
+        ("表数量".into(), e.objects().iter().filter(|o| o.kind == crate::model::ObjKind::Table).count().to_string()), // 表数量
+        ("连接数".into(), "1 (本进程)".into()), // 连接数
+    ] // 列表结束
+} // 函数结束
 
 // ---------------- Profiling ----------------
 fn profiling(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 profiling
@@ -526,9 +698,9 @@ fn profiling(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 pr
         let table = match &app.tabs[idx].kind { TabKind::Profiling(p) => p.table.clone(), _ => return }; // 变量 table
         let mut stats = Vec::new(); // 变量 stats
         if let Some(e) = app.engines.get(&conn_id) { // 条件分支
+            let total = e.count(&table); // 整表行数只统计一次
             for c in e.columns(&table) { // 循环
                 let cn = db::quote_ident(&c.name); // 变量 cn
-                let total = e.count(&table); // 变量 total
                 let nulls: i64 = e.conn.query_row(&format!("SELECT COUNT(*) FROM {} WHERE {} IS NULL", db::quote_ident(&table), cn), [], |r| r.get(0)).unwrap_or(0); // 变量 nulls
                 let distinct: i64 = e.conn.query_row(&format!("SELECT COUNT(DISTINCT {}) FROM {}", cn, db::quote_ident(&table)), [], |r| r.get(0)).unwrap_or(0); // 变量 distinct
                 stats.push((format!("{} 行数", c.name), total.to_string())); // 语句
@@ -578,6 +750,7 @@ fn do_datagen(app: &NavicatApp, conn_id: &str, table: &str, count: usize) -> Str
     let first = ["Alice", "Bob", "Carol", "David", "Eve", "Frank", "Grace", "Henry", "Ivy", "Jack"]; // 变量 first
     let last = ["Zhang", "Li", "Wang", "Chen", "Liu", "Wu", "Xu", "Sun"]; // 变量 last
     let cities = ["Beijing", "Shanghai", "Shenzhen", "Hangzhou", "Chengdu", "Guangzhou"]; // 变量 cities
+    if let Err(err) = e.conn.execute_batch("BEGIN IMMEDIATE") { return format!("无法开始事务: {err}"); } // 批量生成放入单事务
     let mut n = 0; // 变量 n
     for i in 0..count { // 循环
         let mut names = Vec::new(); // 变量 names
@@ -599,8 +772,16 @@ fn do_datagen(app: &NavicatApp, conn_id: &str, table: &str, count: usize) -> Str
             names.push(c.name.clone()); // 语句
             vals.push(v); // 语句
         } // 块结束
-        if e.insert_row(table, &names, &vals).is_ok() { n += 1; } // 条件分支
+        if let Err(err) = e.insert_row(table, &names, &vals) { // 插入失败
+            let _ = e.conn.execute_batch("ROLLBACK"); // 撤销整批
+            return format!("生成失败，已回滚: {err}"); // 返回错误
+        } // if 结束
+        n += 1; // 计数
     } // 块结束
+    if let Err(err) = e.conn.execute_batch("COMMIT") { // 提交
+        let _ = e.conn.execute_batch("ROLLBACK"); // 尽力回滚
+        return format!("生成提交失败，已回滚: {err}"); // 返回错误
+    } // if 结束
     format!("已生成 {} 行 -> {}", n, table) // 语句
 } // 块结束
 
@@ -634,7 +815,7 @@ fn chart(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 chart
         app.log("图表已生成"); // 语句
     } // 块结束
     // draw chart
-    let (kind, data, lc, vc) = match &app.tabs[idx].kind { TabKind::Chart(c) => (c.kind, c.data.clone(), c.label_col, c.value_col), _ => return }; // 匹配分支
+    let (kind, data, lc, vc) = match &app.tabs[idx].kind { TabKind::Chart(c) => (c.kind, &c.data, c.label_col, c.value_col), _ => return }; // 借用缓存，避免每帧复制
     if data.columns.is_empty() { // 条件分支
         ui.centered_and_justified(|ui| { ui.label(RichText::new("输入聚合 SQL 并点击“生成图表”").color(pal.text_dim)); }); // 语句
         return; // 返回
@@ -643,7 +824,8 @@ fn chart(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 chart
     let painter = ui.painter_at(avail); // 变量 painter
     painter.rect_filled(avail, 0.0, pal.panel); // 语句
     if data.rows.is_empty() { return; } // 条件分支
-    let vals: Vec<(String, f64)> = data.rows.iter().map(|r| { // 变量 vals
+    const CHART_POINT_LIMIT: usize = 200; // 老设备上限制每帧绘制的数据点
+    let vals: Vec<(String, f64)> = data.rows.iter().take(CHART_POINT_LIMIT).map(|r| { // 变量 vals
         let label = r.get(lc).cloned().flatten().unwrap_or_default(); // 变量 label
         let v = r.get(vc).cloned().flatten().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0); // 变量 v
         (label, v) // 语句
@@ -665,7 +847,7 @@ fn chart(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 chart
                 painter.text(Pos2::new(x + bw / 2.0, base + 12.0), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(11.0), pal.text_dim); // 语句
                 painter.text(Pos2::new(x + bw / 2.0, base - h - 10.0), egui::Align2::CENTER_CENTER, format!("{:.0}", v), egui::FontId::proportional(10.0), pal.text); // 语句
             } // 块结束
-            painter.line_segment([Pos2::new(avail.left()+45.0, base), Pos2::new(avail.right()-10.0, base)], Stroke::new(1.0, pal.border)); // 语句
+            painter.line_segment([Pos2::new(avail.left()+45.0, base), Pos2::new(avail.right()-10.0, base)], Stroke::new(1.0_f32, pal.border)); // 语句
         } // 块结束
         ChartKind::Line => { // 匹配分支
             let n = vals.len(); // 变量 n
@@ -679,7 +861,7 @@ fn chart(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 chart
                 let y = base - (v / maxv) as f32 * h; // 变量 y
                 pts.push(Pos2::new(x, y)); // 语句
             } // 块结束
-            for w2 in pts.windows(2) { painter.line_segment([w2[0], w2[1]], Stroke::new(2.0, pal.accent)); } // 循环
+            for w2 in pts.windows(2) { painter.line_segment([w2[0], w2[1]], Stroke::new(2.0_f32, pal.accent)); } // 循环
             for (i, p) in pts.iter().enumerate() { painter.circle_filled(*p, 3.5, colors[i % colors.len()]); } // 循环
         } // 块结束
         ChartKind::Pie => { // 匹配分支
@@ -698,6 +880,9 @@ fn chart(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 chart
             } // 块结束
         } // 块结束
     } // 块结束
+    if data.rows.len() > CHART_POINT_LIMIT { // 数据被限幅
+        painter.text(avail.left_top() + Vec2::new(8.0, 8.0), egui::Align2::LEFT_TOP, format!("仅显示前 {} 个数据点（共 {} 个）", CHART_POINT_LIMIT, data.rows.len()), egui::FontId::proportional(11.0), pal.warn); // 提示
+    } // if 结束
 } // 块结束
 
 fn draw_wedge(p: &egui::Painter, c: Pos2, r: f32, a0: f64, a1: f64, color: Color32) { // 函数 draw_wedge
@@ -732,11 +917,12 @@ fn dict(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 dict
             let list: Vec<String> = if sel.is_empty() { tables.clone() } else { vec![sel.clone()] }; // 变量 list
             egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| { // 调用 vertical
                 for t in list { // 循环
-                    ui.label(RichText::new(format!("\u{1F5C2} {}  ({} 行)", t, e.count(&t))).strong().color(pal.accent)); // 语句
+                    let cols = e.columns(&t); // 元数据只读取一次，避免每帧全表 COUNT
+                    ui.label(RichText::new(format!("\u{1F5C2} {}  ({} 列)", t, cols.len())).strong().color(pal.accent)); // 语句
                     egui::Grid::new(format!("dg{}", t)).num_columns(4).striped(true).spacing([14.0, 3.0]).show(ui, |ui| { // 调用 new
                         for h in ["列名", "类型", "主键", "非空"] { ui.label(RichText::new(h).size(11.0).color(pal.text_dim)); } // 循环
                         ui.end_row(); // 语句
-                        for c in e.columns(&t) { // 循环
+                        for c in cols { // 循环
                             ui.label(RichText::new(&c.name).size(12.0)); // 语句
                             ui.label(RichText::new(&c.decl_type).size(12.0).monospace()); // 语句
                             ui.label(if c.pk { "\u{2714}" } else { "" }); // 语句
@@ -767,36 +953,48 @@ fn report(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 repor
             ui.label("标题:"); // 语句
             ui.add(egui::TextEdit::singleline(&mut d.title).desired_width(300.0)); // 语句
             if ui.button(RichText::new("生成报表").color(pal.contrast_text(pal.accent)).background_color(pal.accent)).clicked() { go = true; } // 条件分支
-            if ui.button("导出 HTML").clicked() { export = true; } // 条件分支
+            if ui.add_enabled(d.computed, egui::Button::new("导出 HTML")).clicked() { export = true; } // 仅导出已生成结果
         }); // 语句
         ui.add(egui::TextEdit::multiline(&mut d.sql).code_editor().desired_rows(2).desired_width(f32::INFINITY)); // 语句
         if !d.status.is_empty() { ui.colored_label(pal.text_dim, &d.status); } // 条件分支
     }); // 语句
     if go { // 条件分支
         let sql = match &app.tabs[idx].kind { TabKind::Report(r) => r.sql.clone(), _ => return }; // 变量 sql
-        let res = if let Some(e) = app.engines.get(&conn_id) { e.query(&sql) } else { Default::default() }; // 变量 res
-        if let TabKind::Report(r) = &mut app.tabs[idx].kind { r.status = format!("{} 行", res.rows.len()); } // 条件分支
-        // store result in a temp via ChartDoc? Instead render inline: reuse preview by storing into status only.
-        // Render below using a fresh query each frame is expensive; store into dict? We'll just render now.
-        render_report(ui, &app.pal, &res); // 调用 render_report
-        app.log("报表已生成"); // 语句
-        return; // 返回
+        let res = if let Some(e) = app.engines.get(&conn_id) { e.query(&sql) } else { Default::default() }; // 只在点击时查询
+        let status = match &res.error { // 生成状态
+            Some(e) => format!("查询失败: {e}"), // 失败信息
+            None if res.truncated => format!("{} 行（已截断，仅显示前 {} 行）", res.rows.len(), res.rows.len()), // 截断提示
+            None => format!("{} 行", res.rows.len()), // 正常行数
+        }; // match 结束
+        if let TabKind::Report(r) = &mut app.tabs[idx].kind { // 写回缓存
+            r.data = res; // 保存结果
+            r.computed = true; // 标记已生成
+            r.status = status.clone(); // 状态
+        } // if 结束
+        app.log(format!("报表已生成：{status}")); // 记录日志
     } // 块结束
-    // initial render attempt
-    let sql = match &app.tabs[idx].kind { TabKind::Report(r) => r.sql.clone(), _ => return }; // 变量 sql
-    if let Some(e) = app.engines.get(&conn_id) { // 条件分支
-        let res = e.query(&sql); // 变量 res
-        render_report(ui, &pal, &res); // 调用 render_report
-    } // 块结束
+    let (computed, title) = match &app.tabs[idx].kind { // 读取缓存，不再每帧查询
+        TabKind::Report(r) => (r.computed, r.title.clone()), // 报表字段
+        _ => return, // 非报表
+    }; // match 结束
+    if computed { // 已生成
+        if let TabKind::Report(r) = &app.tabs[idx].kind { render_report(ui, &pal, &r.data); } // 借用缓存结果，避免复制大量行
+    } else { // 未生成
+        ui.centered_and_justified(|ui| { // 空态
+            ui.label(RichText::new("输入 SQL 后点击“生成报表”。结果会被缓存，不会每帧重复查询。").color(pal.text_dim)); // 提示
+        }); // 居中结束
+    } // if 结束
     if export { // 条件分支
-        let title = match &app.tabs[idx].kind { TabKind::Report(r) => r.title.clone(), _ => "report".into() }; // 变量 title
+        if !computed { return; } // 未生成时不导出
         let path = crate::app::default_export_dir().join(format!("{}.html", sanitize(&title))); // 变量 path
-        if let Some(e) = app.engines.get(&conn_id) { // 条件分支
-            let res = e.query(&sql); // 变量 res
-            let html = report_html(&title, &res); // 变量 html
-            let _ = std::fs::write(&path, html); // 变量 _
-            app.log(format!("报表已导出: {}", path.to_string_lossy())); // 语句
-        } // 块结束
+        let write_result = match &app.tabs[idx].kind { // 只借用缓存数据
+            TabKind::Report(r) => std::fs::write(&path, report_html(&title, &r.data)), // 写入 HTML
+            _ => return, // 非报表
+        }; // match 结束
+        match write_result { // 写入
+            Ok(_) => app.log(format!("报表已导出: {}", path.to_string_lossy())), // 成功
+            Err(e) => app.log(format!("报表导出失败: {e}")), // 失败不谎报成功
+        } // match 结束
     } // 块结束
 } // 块结束
 
@@ -808,12 +1006,13 @@ fn render_report(ui: &mut egui::Ui, pal: &crate::theme::Palette, res: &crate::db
 } // 块结束
 
 fn report_html(title: &str, res: &crate::db::QueryResult) -> String { // 函数 report_html
+    let title = html_escape(title); // 防止标题注入 HTML/脚本
     let mut h = format!("<!doctype html><meta charset='utf-8'><title>{}</title><h2>{}</h2><table border=1 cellspacing=0 cellpadding=6><tr>", title, title); // 变量 h
-    for c in &res.columns { h.push_str(&format!("<th>{}</th>", c)); } // 循环
+    for c in &res.columns { h.push_str(&format!("<th>{}</th>", html_escape(c))); } // 列名转义
     h.push_str("</tr>"); // 语句
     for row in &res.rows { // 循环
         h.push_str("<tr>"); // 语句
-        for v in row { h.push_str(&format!("<td>{}</td>", v.clone().unwrap_or_default())); } // 循环
+        for v in row { h.push_str(&format!("<td>{}</td>", html_escape(v.as_deref().unwrap_or("")))); } // 单元格转义，防存储型 XSS
         h.push_str("</tr>"); // 语句
     } // 块结束
     h.push_str("</table>"); // 语句
@@ -899,8 +1098,8 @@ fn ai(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 ai
 } // 块结束
 
 fn first_select(s: &str) -> String { // 函数 first_select
-    let idx = s.to_uppercase().find("SELECT").unwrap_or(0); // 变量 idx
-    s[idx..].to_string() // 语句
+    let idx = s.as_bytes().windows(6).position(|w| w.eq_ignore_ascii_case(b"SELECT")).unwrap_or(0); // 按字节查找 ASCII 关键字
+    s.get(idx..).unwrap_or(s).to_string() // 保证索引落在 UTF-8 字符边界
 } // 块结束
 
 fn local_ai(prompt: &str, schema: &str) -> String { // 函数 local_ai
@@ -934,7 +1133,7 @@ fn snippet(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 snip
     let mut insert = false; // 变量 insert
     header(app, ui, "", "\u{1F4CC} 代码片段"); // 调用 header
     ui.columns(2, |cols| { // 语句
-        egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0, pal.border)).inner_margin(egui::Margin::same(10.0)).show(&mut cols[0], |ui| { // 调用 none
+        egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0_f32, pal.border)).inner_margin(egui::Margin::same(10.0)).show(&mut cols[0], |ui| { // 调用 none
             ui.label(RichText::new("片段列表").strong()); // 语句
             egui::ScrollArea::vertical().id_source("snipscroll").max_height(400.0).show(ui, |ui| { // 调用 vertical
                 let snips: Vec<(String, String)> = app.store.snippets.iter().map(|s| (s.name.clone(), s.sql.clone())).collect(); // 变量 snips
@@ -952,7 +1151,7 @@ fn snippet(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 snip
                 } // 块结束
             }); // 语句
         }); // 语句
-        egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0, pal.border)).inner_margin(egui::Margin::same(10.0)).show(&mut cols[1], |ui| { // 调用 none
+        egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0_f32, pal.border)).inner_margin(egui::Margin::same(10.0)).show(&mut cols[1], |ui| { // 调用 none
             let s = match &mut app.tabs[idx].kind { TabKind::Snippet(s) => s, _ => return }; // 变量 s
             ui.horizontal(|ui| { ui.label("名称:"); ui.add(egui::TextEdit::singleline(&mut s.edit_name).desired_width(240.0)); }); // 语句
             ui.add_space(4.0); // 语句
@@ -970,11 +1169,11 @@ fn snippet(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 snip
             let name = s.edit_name.clone(); let sql = s.edit_sql.clone(); let sel = s.selected; // 变量 name
             if let Some(i) = sel { if i < app.store.snippets.len() { app.store.snippets[i] = crate::store::Snippet { name, sql }; } } // 条件分支
             else { app.store.snippets.push(crate::store::Snippet { name, sql }); } // 否则分支
-            app.store.save(); // 语句
+            app.store.save_ignore_error(); // 语句
             app.log("片段已保存"); // 语句
         } // 块结束
     } // 块结束
-    if let Some(i) = del { if i < app.store.snippets.len() { app.store.snippets.remove(i); app.store.save(); } if let TabKind::Snippet(s) = &mut app.tabs[idx].kind { s.selected = None; s.edit_name.clear(); s.edit_sql.clear(); } } // 条件分支
+    if let Some(i) = del { if i < app.store.snippets.len() { app.store.snippets.remove(i); app.store.save_ignore_error(); } if let TabKind::Snippet(s) = &mut app.tabs[idx].kind { s.selected = None; s.edit_name.clear(); s.edit_sql.clear(); } } // 条件分支
     if insert { // 条件分支
         let sql = match &app.tabs[idx].kind { TabKind::Snippet(s) => s.edit_sql.clone(), _ => String::new() }; // 变量 sql
         if let Some(id) = app.store.connections.first().map(|c| c.id.clone()) { // 条件分支
@@ -1059,17 +1258,30 @@ pub(crate) fn mask_value(val: &str, rule: &str) -> String { // 调用 pub
 fn do_masking(app: &NavicatApp, conn_id: &str, table: &str, column: &str, rule: &str) -> String { // 函数 do_masking
     let e = match app.engines.get(conn_id) { Some(e) => e, None => return "未连接".into() }; // 变量 e
     if table.is_empty() || column.is_empty() { return "请选择表与列".into(); } // 条件分支
-    let q = e.query(&format!("SELECT rowid, {} FROM {}", db::quote_ident(column), db::quote_ident(table))); // 变量 q
+    let q = e.query_all(&format!("SELECT rowid, {} FROM {}", db::quote_ident(column), db::quote_ident(table))); // 脱敏必须覆盖全部行
     if let Some(err) = q.error.clone() { return format!("读取失败: {err}"); } // 条件分支
+    if let Err(err) = e.conn.execute_batch("BEGIN IMMEDIATE") { return format!("无法开始事务: {err}"); } // 开启事务
     let mut n = 0; // 变量 n
+    let mut failure = None; // 首个失败原因
     for row in &q.rows { // 循环
         let rowid = row.get(0).cloned().flatten().and_then(|s| s.parse::<i64>().ok()); // 变量 rowid
         let val = row.get(1).cloned().flatten().unwrap_or_default(); // 变量 val
         if let Some(rid) = rowid { // 条件分支
             let masked = mask_value(&val, rule); // 变量 masked
-            if e.update_cell(table, rid, column, Some(&masked)).is_ok() { n += 1; } // 条件分支
+            match e.update_cell(table, rid, column, Some(&masked)) { // 更新
+                Ok(_) => n += 1, // 成功计数
+                Err(err) => { failure = Some(err.to_string()); break; } // 记录并停止
+            } // match 结束
         } // 块结束
     } // 块结束
+    if let Some(err) = failure { // 有失败
+        let _ = e.conn.execute_batch("ROLLBACK"); // 回滚全部脱敏
+        return format!("脱敏失败，已回滚: {err}"); // 返回错误
+    } // if 结束
+    if let Err(err) = e.conn.execute_batch("COMMIT") { // 提交
+        let _ = e.conn.execute_batch("ROLLBACK"); // 尽力回滚
+        return format!("脱敏提交失败，已回滚: {err}"); // 返回错误
+    } // if 结束
     format!("已脱敏 {} 行 ({} . {}) 规则={}", n, table, column, rule) // 语句
 } // 块结束
 
@@ -1161,42 +1373,63 @@ fn do_sync(app: &mut NavicatApp, src: &str, dst: &str, table: &str, mode: &str) 
     if table.is_empty() { return ("请选择表".into(), Vec::new()); } // 条件分支
     let (create_sql, src_cols, src_rows) = { // 调用 let
         let se = match app.engines.get(src) { Some(e) => e, None => return ("源未连接".into(), Vec::new()) }; // 变量 se
-        (table_create_sql(se, table), se.columns(table), se.query(&format!("SELECT * FROM {}", db::quote_ident(table))).rows) // 语句
+        let q = se.query_all(&format!("SELECT * FROM {}", db::quote_ident(table))); // 同步需要完整结果
+        if let Some(err) = q.error { return (format!("读取源表失败: {err}"), Vec::new()); } // 读取失败
+        (table_create_sql(se, table), se.columns(table), q.rows) // 返回源结构与数据
     }; // 块结束
     let de = match app.engines.get(dst) { Some(e) => e, None => return ("目标未连接".into(), Vec::new()) }; // 变量 de
     let dst_exists = !de.columns(table).is_empty(); // 变量 dst_exists
     let mut diff = Vec::new(); // 变量 diff
-    if !dst_exists { // 条件分支
-        if create_sql.is_empty() { return ("无法读取源建表语句".into(), Vec::new()); } // 条件分支
-        if let Err(e) = de.conn.execute(&create_sql, []) { return (format!("建表失败: {e}"), Vec::new()); } // 条件分支
-        diff.push(format!("已在目标创建表 {}", table)); // 语句
-    } // 块结束
-    if mode == "结构同步" { // 条件分支
-        let old = de.columns(table); // 变量 old
-        let mut added = 0; // 变量 added
-        for c in &src_cols { // 循环
-            if !old.iter().any(|o| o.name == c.name) { // 条件分支
-                let mut d = format!("ALTER TABLE {} ADD COLUMN {} {}", db::quote_ident(table), db::quote_ident(&c.name), if c.decl_type.is_empty() { "TEXT" } else { &c.decl_type }); // 变量 d
-                if let Some(def) = &c.default { if !def.is_empty() { d.push_str(&format!(" DEFAULT {}", def)); } } // 条件分支
-                if de.conn.execute(&d, []).is_ok() { added += 1; diff.push(format!("新增列: {} {}", c.name, c.decl_type)); } // 条件分支
-            } // 块结束
-        } // 块结束
-        return (format!("结构同步完成：新增 {} 列", added), diff); // 返回
-    } // 块结束
-    let names: Vec<String> = src_cols.iter().map(|c| c.name.clone()).collect(); // 变量 names
-    let collist: Vec<String> = names.iter().map(|c| db::quote_ident(c)).collect(); // 变量 collist
-    let ph: Vec<String> = (1..=names.len()).map(|i| format!("?{}", i)).collect(); // 变量 ph
-    let sql = format!("INSERT OR REPLACE INTO {} ({}) VALUES ({})", db::quote_ident(table), collist.join(", "), ph.join(", ")); // 变量 sql
-    let mut n = 0; // 变量 n
-    for row in &src_rows { // 循环
-        let params: Vec<rusqlite::types::Value> = row.iter().map(|v| match v { // 变量 params
-            Some(s) => rusqlite::types::Value::Text(s.clone()), // 匹配分支
-            None => rusqlite::types::Value::Null, // 匹配分支
-        }).collect(); // 语句
-        if de.conn.execute(&sql, rusqlite::params_from_iter(params)).is_ok() { n += 1; } // 条件分支
-    } // 块结束
-    diff.push(format!("已写入 {} 行", n)); // 语句
-    (format!("数据同步完成：{} 行 -> {}", n, table), diff) // 语句
+    if let Err(e) = de.conn.execute_batch("BEGIN IMMEDIATE") { return (format!("无法开始事务: {e}"), diff); } // 开始写入事务
+    let result = (|| -> anyhow::Result<(String, Vec<String>)> { // 事务内完成全部结构或数据变更
+        if !dst_exists { // 目标表不存在
+            if create_sql.is_empty() { anyhow::bail!("无法读取源建表语句"); } // 缺少建表语句
+            de.conn.execute(&create_sql, [])?; // 创建目标表
+            diff.push(format!("已在目标创建表 {}", table)); // 记录
+        } // if 结束
+        if mode == "结构同步" { // 仅同步结构
+            let old = de.columns(table); // 目标现有列
+            let mut added = 0; // 新增列数
+            for c in &src_cols { // 遍历源列
+                if !old.iter().any(|o| o.name == c.name) { // 目标缺少该列
+                    let mut d = format!("ALTER TABLE {} ADD COLUMN {} {}", db::quote_ident(table), db::quote_ident(&c.name), if c.decl_type.is_empty() { "TEXT" } else { &c.decl_type }); // 构造 ALTER
+                    if let Some(def) = &c.default { if !def.is_empty() { d.push_str(&format!(" DEFAULT {}", def)); } } // 默认值
+                    de.conn.execute(&d, [])?; // 失败则回滚全部结构变更
+                    added += 1; // 计数
+                    diff.push(format!("新增列: {} {}", c.name, c.decl_type)); // 记录
+                } // if 结束
+            } // for 结束
+            return Ok((format!("结构同步完成：新增 {} 列", added), std::mem::take(&mut diff))); // 返回结构同步结果
+        } // if 结束
+        let names: Vec<String> = src_cols.iter().map(|c| c.name.clone()).collect(); // 列名
+        let collist: Vec<String> = names.iter().map(|c| db::quote_ident(c)).collect(); // 转义列名
+        let ph: Vec<String> = (1..=names.len()).map(|i| format!("?{}", i)).collect(); // 占位符
+        let sql = format!("INSERT OR REPLACE INTO {} ({}) VALUES ({})", db::quote_ident(table), collist.join(", "), ph.join(", ")); // 写入语句
+        let mut n = 0; // 写入行数
+        for row in &src_rows { // 遍历源行
+            let params: Vec<rusqlite::types::Value> = row.iter().map(|v| match v { // 绑定参数
+                Some(s) => rusqlite::types::Value::Text(s.clone()), // 文本
+                None => rusqlite::types::Value::Null, // 空值
+            }).collect(); // 收集
+            de.conn.execute(&sql, rusqlite::params_from_iter(params))?; // 失败则整体回滚
+            n += 1; // 计数
+        } // for 结束
+        diff.push(format!("已写入 {} 行", n)); // 记录
+        Ok((format!("数据同步完成：{} 行 -> {}", n, table), std::mem::take(&mut diff))) // 返回数据同步结果
+    })(); // 执行
+    match result { // 提交或回滚
+        Ok((message, changes)) => { // 成功
+            if let Err(e) = de.conn.execute_batch("COMMIT") { // 提交
+                let _ = de.conn.execute_batch("ROLLBACK"); // 尽力回滚
+                return (format!("数据同步提交失败，已回滚: {e}"), changes); // 返回错误
+            } // if 结束
+            (message, changes) // 返回结果
+        } // 分支结束
+        Err(e) => { // 失败
+            let _ = de.conn.execute_batch("ROLLBACK"); // 回滚所有变更
+            (format!("数据同步失败，已回滚: {e}"), diff) // 返回错误
+        } // 分支结束
+    } // match 结束
 } // 块结束
 
 // ---------------- Query History ----------------
@@ -1228,7 +1461,7 @@ fn history(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 hist
             } // 块结束
         }); // 语句
     }); // 语句
-    if clear { app.store.history.clear(); app.store.save(); } // 条件分支
+    if clear { app.store.history.clear(); app.store.save_ignore_error(); } // 条件分支
     if let Some(i) = open { // 条件分支
         if let Some(sql) = app.store.history.get(i).cloned() { // 条件分支
             if let Some(id) = app.selected_conn.clone().or_else(|| app.store.connections.first().map(|c| c.id.clone())) { // 条件分支
@@ -1626,7 +1859,7 @@ fn model(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 函数 model
     let (view, tables, fks, diff) = match &app.tabs[idx].kind { TabKind::Model(m) => (m.view.clone(), m.tables.clone(), m.fks.clone(), m.diff.clone()), _ => return }; // 匹配分支
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| { // 调用 vertical
         for (tname, cols) in &tables { // 循环
-            egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0, pal.accent)).rounding(egui::Rounding::same(8.0)).inner_margin(egui::Margin::same(10.0)).show(ui, |ui| { // 调用 none
+            egui::Frame::none().fill(pal.panel).stroke(Stroke::new(1.0_f32, pal.accent)).rounding(egui::Rounding::same(8.0)).inner_margin(egui::Margin::same(10.0)).show(ui, |ui| { // 调用 none
                 ui.set_width(ui.available_width().min(620.0)); // 语句
                 ui.horizontal(|ui| { // 语句
                     ui.label(RichText::new(tname).strong().size(13.5).color(pal.accent)); // 语句
@@ -1768,6 +2001,7 @@ pub fn find_in_db(e: &crate::db::SqliteEngine, needle: &str) -> Vec<(String, Str
 // ---------------- Settings ----------------
 fn settings(app: &mut NavicatApp, ui: &mut egui::Ui) { // 函数 settings
     let pal = app.pal.clone(); // 变量 pal
+    let mut changed = false; // 设置是否发生变化
     egui::Frame::none().fill(pal.panel).inner_margin(egui::Margin::symmetric(8.0, 5.0)).show(ui, |ui| { // 调用 none
         ui.label(RichText::new("\u{1F527} 设置").strong().size(14.0)); // 语句
     }); // 语句
@@ -1790,17 +2024,67 @@ fn settings(app: &mut NavicatApp, ui: &mut egui::Ui) { // 函数 settings
         ui.add_space(8.0); // 语句
         ui.label("每页行数:"); // 语句
         let mut ps = app.store.settings.page_size as i64; // 变量 ps
-        if ui.add(egui::DragValue::new(&mut ps).range(10..=5000)).changed() { app.store.settings.page_size = ps as usize; app.store.save(); } // 条件分支
+        if ui.add(egui::DragValue::new(&mut ps).range(10..=5000)).changed() { app.store.settings.page_size = ps as usize; changed = true; } // 条件分支
         ui.label("树形视图缩放:"); // 语句
-        if ui.add(egui::Slider::new(&mut app.store.settings.tree_zoom, 0.7..=1.9).text("倍")).changed() { app.store.save(); } // 条件分支
-        ui.checkbox(&mut app.store.settings.confirm_delete, "删除前确认"); // 语句
-        ui.checkbox(&mut app.store.settings.auto_commit, "自动提交（关闭后查询编辑器将整段脚本包在事务中执行）") // 语句
-            .on_hover_text("开启：每条语句独立自动提交；关闭：一次运行的整段脚本作为单个事务原子执行"); // 语句
-        app.store.save(); // 语句
+        if ui.add(egui::Slider::new(&mut app.store.settings.tree_zoom, 0.7..=1.9).text("倍")).changed() { changed = true; } // 条件分支
+        changed |= ui.checkbox(&mut app.store.settings.confirm_delete, "删除前确认").changed(); // 语句
+        changed |= ui.checkbox(&mut app.store.settings.auto_commit, "自动提交（关闭后查询编辑器将整段脚本包在事务中执行）") // 语句
+            .on_hover_text("开启：每条语句独立自动提交；关闭：一次运行的整段脚本作为单个事务原子执行").changed(); // 语句
         ui.add_space(8.0); // 语句
         ui.label(format!("数据目录: {}", crate::store::Store::dir().to_string_lossy())); // 语句
         ui.label(format!("配置文件: {}", crate::store::Store::path().to_string_lossy())); // 语句
+        ui.label(RichText::new("Windows 密码由当前用户 DPAPI 加密；Unix 配置文件权限为 0600。").size(11.0).color(pal.text_dim)); // 凭据保护说明
         ui.add_space(8.0); // 语句
-        if ui.button("立即保存设置").clicked() { app.store.save(); app.log("设置已保存"); } // 条件分支
+        if ui.button("立即保存设置").clicked() { // 手动保存
+            changed = false; // 已在当前帧处理
+            match app.store.save() { // 实际保存并反馈结果
+                Ok(_) => app.log("设置已保存"), // 成功
+                Err(e) => app.log(format!("设置保存失败: {e}")), // 失败
+            } // match 结束
+        } // if 结束
     }); // 语句
+    if changed { app.store.save_ignore_error(); } // 仅在设置变化时写盘，避免每帧 I/O
 } // 块结束
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn csv_formula_prefixes_are_neutralized() {
+        assert_eq!(csv_escape("=cmd|calc"), "'=cmd|calc");
+        assert_eq!(csv_escape("+SUM(A1:A2)"), "'+SUM(A1:A2)");
+        assert_eq!(csv_escape("-1"), "-1");
+        assert_eq!(csv_escape("-1+cmd"), "'-1+cmd");
+    }
+
+    #[test]
+    fn html_report_escapes_title_and_cells() {
+        let result = crate::db::QueryResult {
+            columns: vec!["<script>".into()],
+            rows: vec![vec![Some("<img src=x onerror=alert(1)>".into())]],
+            is_select: true,
+            ..Default::default()
+        };
+        let html = report_html("<script>alert(1)</script>", &result);
+        assert!(!html.contains("<script>"));
+        assert!(!html.contains("<img src=x"));
+        assert!(html.contains("&lt;script&gt;"));
+        assert!(html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+    }
+
+    #[test]
+    fn json_import_rolls_back_whole_batch() {
+        let engine = crate::db::SqliteEngine::open_memory().expect("open memory database");
+        engine.execute_batch("CREATE TABLE t(id INTEGER PRIMARY KEY)").expect("create table");
+        let result = import_json_text(&engine, "t", r#"[{"id":1},{"id":1}]"#);
+        assert!(result.is_err());
+        assert_eq!(engine.count("t"), 0);
+    }
+
+    #[test]
+    fn unicode_prefix_does_not_break_create_table_rename() {
+        let renamed = rename_create_table("é\nCREATE TABLE \"old\" (id INTEGER)", "new");
+        assert!(renamed.contains("CREATE TABLE \"new\""));
+    }
+}

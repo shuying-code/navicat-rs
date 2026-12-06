@@ -116,10 +116,10 @@ fn top_menu(app: &mut NavicatApp, ctx: &egui::Context) { // 顶部菜单栏
 
 fn toolbar(app: &mut NavicatApp, ctx: &egui::Context) { // 工具栏
     egui::TopBottomPanel::top("toolbar") // 创建顶部工具栏面板
-        .frame(egui::Frame::none().fill(app.pal.toolbar).stroke(Stroke::new(1.0, app.pal.border)).inner_margin(egui::Margin::symmetric(8.0, 5.0))) // 设置工具栏底色、描边与内边距
+        .frame(egui::Frame::none().fill(app.pal.toolbar).stroke(Stroke::new(1.0_f32, app.pal.border)).inner_margin(egui::Margin::symmetric(8.0, 5.0))) // 设置工具栏底色、描边与内边距
         .show(ctx, |ui| { // 开始绘制工具栏
             let sel = app.selected_conn.clone().or_else(|| app.store.connections.first().map(|c| c.id.clone())); // 当前选中连接
-            ui.horizontal(|ui| { // 横向排列按钮
+            ui.horizontal_wrapped(|ui| { // 自动换行，兼容窄屏/老设备
                 if tb(ui, app.pal.text, "\u{2795}", "新建连接").clicked() { app.new_connection(DbKind::MySql); } // 新建连接按钮
                 ui.separator(); // 分隔线
                 if tb(ui, app.pal.text, "\u{1F4C4}", "查询").clicked() { if let Some(id)=sel.clone(){app.open_connection(id.clone());app.new_query(id);} } // 查询按钮
@@ -151,7 +151,7 @@ fn tb(ui: &mut egui::Ui, color: Color32, icon: &str, label: &str) -> egui::Respo
 
 fn status_bar(app: &mut NavicatApp, ctx: &egui::Context) { // 状态栏
     egui::TopBottomPanel::bottom("statusbar") // 创建底部状态栏面板
-        .frame(egui::Frame::none().fill(app.pal.toolbar).stroke(Stroke::new(1.0, app.pal.border)).inner_margin(egui::Margin::symmetric(10.0, 3.0))) // 设置底色、描边与内边距
+        .frame(egui::Frame::none().fill(app.pal.toolbar).stroke(Stroke::new(1.0_f32, app.pal.border)).inner_margin(egui::Margin::symmetric(10.0, 3.0))) // 设置底色、描边与内边距
         .show(ctx, |ui| { // 开始绘制
             ui.horizontal(|ui| { // 横向布局
                 ui.label(RichText::new("\u{2714} 全部功能已解锁 · 免费开放 · 无任何权限限制").color(app.pal.success).size(12.0)); // “全部功能已解锁”成功提示
@@ -176,7 +176,7 @@ fn tab_bar(app: &mut NavicatApp, ui: &mut egui::Ui) { // 标签页栏
                 let fg = if active { app.pal.accent } else { app.pal.text_dim }; // 根据激活状态取前景色
                 egui::Frame::none() // 标签框架
                     .fill(bg) // 填充背景
-                    .stroke(Stroke::new(1.0, app.pal.border)) // 描边
+                    .stroke(Stroke::new(1.0_f32, app.pal.border)) // 描边
                     .inner_margin(egui::Margin::symmetric(9.0, 5.0)) // 内边距
                     .show(ui, |ui| { // 绘制标签内容
                         ui.horizontal(|ui| { // 横向布局
@@ -228,7 +228,7 @@ fn content(app: &mut NavicatApp, ui: &mut egui::Ui, idx: usize) { // 按标签�
 pub fn card<'a>(app: &NavicatApp) -> egui::Frame { // 卡片样式（统一面板外观）
     egui::Frame::none() // 创建框架
         .fill(app.pal.panel) // 填充面板色
-        .stroke(Stroke::new(1.0, app.pal.border)) // 描边
+        .stroke(Stroke::new(1.0_f32, app.pal.border)) // 描边
         .rounding(egui::Rounding::same(8.0)) // 圆角
         .inner_margin(egui::Margin::same(14.0)) // 内边距
 } // 返回框架
@@ -436,8 +436,14 @@ fn connection_form_ui(app: &mut NavicatApp, form: &mut crate::app::ConnectionFor
             ui.horizontal(|ui| { // 横向布局
                 ui.checkbox(&mut form.conn.ssl, "SSL/TLS"); // SSL/TLS 勾选框
                 ui.checkbox(&mut form.conn.ssh_tunnel, "SSH 隧道"); // SSH 隧道勾选框
+                ui.checkbox(&mut form.conn.save_password, if cfg!(windows) { "保存密码（DPAPI）" } else { "保存密码（仅本用户可读）" }); // 密码持久化开关
             }); // 横向结束
             ui.end_row(); // 换行
+            if form.conn.kind == DbKind::PostgreSql && (form.conn.ssl || form.conn.ssh_tunnel) { // 未实现的安全选项
+                ui.label(""); // 空白标签
+                ui.label(RichText::new("当前版本尚未实现 PostgreSQL TLS/SSH 隧道；启用后连接会被明确拒绝，不会伪装成加密连接。").size(11.0).color(app.pal.danger)); // 明确警告
+                ui.end_row(); // 换行
+            } // if 结束
             if form.conn.ssh_tunnel { // 若启用 SSH 隧道
                 ui.label("SSH 主机"); // “SSH 主机”标签
                 ui.horizontal(|ui| { // 横向布局

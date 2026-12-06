@@ -10,7 +10,7 @@ A **cross-platform single-file** database management desktop client built with *
 <p>
   <img alt="CI" src="https://github.com/shuying-code/navicat-rs/actions/workflows/ci.yml/badge.svg">
   <img alt="build" src="https://github.com/shuying-code/navicat-rs/actions/workflows/build.yml/badge.svg">
-  <img alt="Rust" src="https://img.shields.io/badge/rust-1.75%2B-orange">
+  <img alt="Rust" src="https://img.shields.io/badge/rust-1.89%2B-orange">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2f6fed">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Release" src="https://img.shields.io/github/v/release/shuying-code/navicat-rs?display_name=tag">
@@ -57,7 +57,7 @@ Navicat's paid/login constraints are mainly **cloud / subscription** features (c
 
 ## Build
 
-Requires Rust 1.75+ (stable recommended).
+Requires Rust 1.89+ (stable recommended).
 
 ```bash
 cargo build --release
@@ -90,7 +90,7 @@ cargo build --release
 ## Prebuilt / cross-platform artifacts
 
 - **Releases**: <https://github.com/shuying-code/navicat-rs/releases> (Windows x64 exe/zip, macOS universal tar.gz, Linux x64 tar.gz; built by `build.yml`).
-- **CI matrix**: `.github/workflows/ci.yml` builds and runs `--selftest` on `ubuntu-latest / macos-latest / windows-latest`.
+- **CI matrix**: `.github/workflows/ci.yml` runs unit tests, builds and runs `--selftest` on `ubuntu-22.04 / macos-latest / windows-latest` (Linux artifacts are glibc-2.35 based for older distros).
 - **Container image (GHCR)**:
 
 ```bash
@@ -117,10 +117,18 @@ Config and state (connections, history, favorites, theme, settings) are stored i
 | macOS | `~/Library/Application Support/navicat-rs/navicat-rs.json` |
 | Linux | `$XDG_CONFIG_HOME/navicat-rs/navicat-rs.json` or `~/.config/navicat-rs/navicat-rs.json` |
 
+## Security & low-end devices
+
+- **Connection passwords**: encrypted with **DPAPI** on Windows; on macOS / Linux the config dir/file is tightened to current-user-only (`0700` dir / `0600` file, not faked as encrypted); config writes go through a temp file + atomic replace. A per-connection "Save password" switch is provided.
+- **No injection via export**: CSV export neutralizes `= / + / - / @` formula prefixes; HTML reports escape titles and cells against XSS.
+- **PostgreSQL boundary**: SSL/TLS and SSH tunneling are not compiled/implemented yet, so enabling them **explicitly rejects the connection** instead of silently sending plaintext; plain connections are for localhost/private networks.
+- **Low-end / older devices**: initial window 960×540 with minimum 760×440 (fits 1024×600 screens); table paging (10–5000 rows per page, default 200); query results render in batches (200 per batch, 5000 max in UI, export stays full); Release uses thin-LTO + `strip` for a smaller binary.
+
 ## Verification
 
 - `--selftest` covers engine and key features: **22 checks, all pass**.
 - CI builds + self-test on three platforms (Windows / macOS / Ubuntu): **all success**.
+- `cargo test` unit tests cover security boundaries (atomic config writes, query row limits, backup/restore, CSV formula neutralization, HTML XSS escaping, JSON batch rollback, script transaction rollback, credential round-trip).
 - 6 themes screenshot-checked for readability of body / bold titles / headers / button text.
 
 ## Database backends
@@ -128,7 +136,7 @@ Config and state (connections, history, favorites, theme, settings) are stored i
 | Engine | Status |
 |---|---|
 | SQLite | **Fully real**: connection, query, CRUD, DDL, scripts, foreign keys, PRAGMA (`rusqlite` bundled, cross-platform) |
-| PostgreSQL | **Real network protocol**: connection test + real queries (pure Rust `postgres` driver) |
+| PostgreSQL | **Real network protocol**: connection test + real queries (pure Rust `postgres` driver; SSL/TLS and SSH tunneling are not implemented yet and are explicitly rejected when enabled) |
 | MySQL / MariaDB / Oracle / SQL Server / MongoDB / Redis / Snowflake / Dameng / ODBC | Connection config + offline demo schema (UI/workflow complete; driver layer abstracted, can be added per `src/realdb.rs`) |
 
 ## CLI arguments

@@ -6,6 +6,7 @@ use std::collections::HashMap; // 引入 HashMap
 
 /// Project display name, shown as the tree's root connection name.
 pub const PROJECT_NAME: &str = "navicat-rs"; // 项目显示名常量
+pub const QUERY_PAGE_ROWS: usize = 200; // 查询结果每批显示行数
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)] // 图表类型枚举
 pub enum ChartKind { // 柱状图
@@ -35,6 +36,7 @@ pub struct QueryDoc { // 查询文档
     pub conn_id: String, // 连接 id
     pub sql: String, // SQL 文本
     pub results: Vec<QueryResult>, // 结果集
+    pub visible_rows: Vec<usize>, // 每个结果集已展开的行数
     pub active_result: usize, // 激活结果索引
     pub message: String, // 消息
 } // 结构结束
@@ -76,6 +78,7 @@ pub struct TransferDoc { // 数据传输文档
     pub dst_table: String, // 目标表
     pub cols: Vec<(String, bool)>, // 列
     pub where_clause: String, // WHERE 子句
+    pub overwrite: bool, // 是否允许删除并覆盖同名目标表
     pub status: String, // 状态
 } // 结构结束
 
@@ -103,7 +106,7 @@ pub struct BackupDoc { // 备份文档
 
 pub struct MonitorDoc { // 监控文档
     pub conn_id: String, // 连接 id
-    pub auto_refresh: bool, // 自动刷新
+    pub stats: Vec<(String, String)>, // 缓存的监控指标
 } // 结构结束
 
 pub struct ProfileDoc { // 剖析文档
@@ -151,6 +154,8 @@ pub struct ReportDoc { // 报表文档
     pub conn_id: String, // 连接 id
     pub title: String, // 标题
     pub sql: String, // SQL
+    pub data: QueryResult, // 最近一次结果（避免每帧重复查询）
+    pub computed: bool, // 是否已生成
     pub status: String, // 状态
 } // 结构结束
 
@@ -450,7 +455,7 @@ impl NavicatApp { // 为 NavicatApp 实现
             c.name = "示例数据库 (SQLite)".into(); // 若无连接
             c.sqlite_path.clear(); // 新建 SQLite 连接
             app.store.connections.push(c); // 设默认名称
-            app.store.save(); // 清空路径（内存库）
+            app.store.save_ignore_error(); // 清空路径（内存库）
         } // 加入连接
         // Optional demo autoload for screenshots / acceptance (NAVICAT_RS_DEMO=1) // 保存
         let demo = std::env::var("NAVICAT_RS_DEMO").ok(); // 读取演示环境变量
@@ -700,6 +705,7 @@ impl NavicatApp { // 为 NavicatApp 实现
             conn_id, // 连接 id
             sql, // SQL
             results: Vec::new(), // 空结果
+            visible_rows: Vec::new(), // 空分页
             active_result: 0, // 激活 0
             message: String::new(), // 空消息
         })); // 结构结束
@@ -713,24 +719,26 @@ impl NavicatApp { // 为 NavicatApp 实现
         if !self.ensure_engine(&conn_id) { // 若引擎未就绪
             return; // 返回
         } // if 结束
-        // When 自动提交 is off, wrap the whole script in a single transaction so
-        // the run is atomic (all-or-nothing) instead of per-statement autocommit.
-        let script = if !self.store.settings.auto_commit && !sql.trim().is_empty() { // 若非自动提交且 SQL 非空
-            format!("BEGIN;\n{}\nCOMMIT;", sql) // 包裹为单事务
-        } else { // 否则
-            sql // 原样
-        }; // if 结束
         // PostgreSQL uses a real wire-protocol driver; SQLite uses the embedded engine.
         let kind = self.conn(&conn_id).map(|c| c.kind); // 取引擎类型
         let results = if kind == Some(DbKind::PostgreSql) { // 若为 PostgreSQL
             let conn = self.conn(&conn_id).cloned().unwrap(); // 克隆连接
+            let script = if !self.store.settings.auto_commit && !sql.trim().is_empty() { // 非自动提交
+                format!("BEGIN;\n{}\nCOMMIT;", sql) // PostgreSQL 服务端会自动中止失败事务
+            } else { // 自动提交
+                sql.clone() // 原样
+            }; // if 结束
             crate::realdb::pg_run(&conn, &script) // 走真实网络驱动
+        } else if !self.store.settings.auto_commit { // SQLite 非自动提交
+            self.engines.get(&conn_id).unwrap().run_script_atomic(&sql) // 遇错即停并整体回滚
         } else { // 否则
-            self.engines.get(&conn_id).unwrap().run_script(&script) // 走内嵌 SQLite 引擎
+            self.engines.get(&conn_id).unwrap().run_script(&sql) // 走内嵌 SQLite 引擎
         }; // if 结束
         let msg = summarize(&results); // 汇总消息
+        let visible_rows = results.iter().map(|r| r.rows.len().min(QUERY_PAGE_ROWS)).collect(); // 首批结果行数
         if let TabKind::Query(q) = &mut self.tabs[idx].kind { // 写回查询标签
             q.results = results; // 结果
+            q.visible_rows = visible_rows; // 重置分批显示
             q.active_result = 0; // 激活 0
             q.message = msg.clone(); // 消息
         } // if 结束
@@ -854,37 +862,11 @@ impl NavicatApp { // 为 NavicatApp 实现
         self.push_tab(TabKind::Backup(BackupDoc { conn_id, path: default_backup_path(), status: String::new() })); // 推入备份标签
     } // 函数结束
     pub fn open_monitor(&mut self, conn_id: String) { // 打开监控面板
-        self.push_tab(TabKind::Monitor(MonitorDoc { conn_id, auto_refresh: true })); // 推入监控标签
+        self.push_tab(TabKind::Monitor(MonitorDoc { conn_id, stats: Vec::new() })); // 推入监控标签
     } // 函数结束
     pub fn open_profiling(&mut self, conn_id: String, table: String) { // 打开剖析面板
-        let stats = self.profile_stats(&conn_id, &table); // 计算统计
-        let computed = !stats.is_empty(); // 是否已计算
-        self.push_tab(TabKind::Profiling(ProfileDoc { conn_id, table, stats, computed })); // 推入剖析标签
+        self.push_tab(TabKind::Profiling(ProfileDoc { conn_id, table, stats: Vec::new(), computed: false })); // 等待用户点击后再执行重查询
     } // 函数结束
-
-    /// Column-level statistics used by both the Profiling page and the demo autoload.
-    fn profile_stats(&self, conn_id: &str, table: &str) -> Vec<(String, String)> { // 列级统计函数
-        let mut stats = Vec::new(); // 统计集合
-        if let Some(e) = self.engines.get(conn_id) { // 若引擎存在
-            let total = e.count(table); // 总行数
-            for c in e.columns(table) { // 遍历列
-                let cn = crate::db::quote_ident(&c.name); // 列名
-                let nulls: i64 = e // 查询空值数
-                    .conn // 查询
-                    .query_row(&format!("SELECT COUNT(*) FROM {} WHERE {} IS NULL", crate::db::quote_ident(table), cn), [], |r| r.get(0)) // 默认 0
-                    .unwrap_or(0); // 查询唯一值数
-                let distinct: i64 = e // 查询
-                    .conn // 默认 0
-                    .query_row(&format!("SELECT COUNT(DISTINCT {}) FROM {}", cn, crate::db::quote_ident(table)), [], |r| r.get(0)) // 加入行数统计
-                    .unwrap_or(0); // 加入空值/唯一值统计
-                stats.push((format!("{} 行数", c.name), total.to_string())); // for 结束
-                stats.push((format!("{} 空值/唯一值", c.name), format!("{} / {}", nulls, distinct))); // 取样本
-            } // 加入样本统计
-            let top = e.query(&format!("SELECT * FROM {} LIMIT 3", crate::db::quote_ident(table))); // if 结束
-            stats.push(("样本".into(), format!("{} 行预览", top.rows.len()))); // if 结束
-        } // 返回统计
-        stats // 函数结束
-    } // 块结束
     pub fn open_datagen(&mut self, conn_id: String, table: String) { // 打开数据生成
         self.push_tab(TabKind::DataGen(GenDoc { conn_id, table, count: 50, status: String::new() })); // 推入标签
     } // 函数结束
@@ -912,7 +894,14 @@ impl NavicatApp { // 为 NavicatApp 实现
         self.push_tab(TabKind::Snippet(SnippetDoc { selected: None, edit_name: String::new(), edit_sql: String::new() })); // 推入片段标签
     } // 函数结束
     pub fn open_report(&mut self, conn_id: String) { // 打开报表
-        self.push_tab(TabKind::Report(ReportDoc { conn_id, title: "销售报表".into(), sql: "SELECT * FROM v_order_summary".into(), status: String::new() })); // 推入报表标签
+        self.push_tab(TabKind::Report(ReportDoc { // 推入报表标签
+            conn_id, // 连接 id
+            title: "销售报表".into(), // 标题
+            sql: "SELECT * FROM v_order_summary".into(), // 默认 SQL
+            data: QueryResult::default(), // 打开时不执行查询
+            computed: false, // 等待用户生成
+            status: String::new(), // 状态
+        })); // 结构结束
     } // 函数结束
     pub fn open_automation(&mut self, conn_id: String) { // 打开自动化
         self.push_tab(TabKind::Automation(AutoDoc { conn_id, tasks: vec!["每日备份 (每日 02:00)".into(), "数据同步 customers -> warehouse".into()] })); // 推入自动化标签
@@ -1026,7 +1015,7 @@ impl NavicatApp { // 为 NavicatApp 实现
             if table.is_empty() { Vec::new() } else { eng.columns(&table).into_iter().map(|c| (c.name, true)).collect() } // 若表名为空
         } else { Vec::new() }; // 取列或空
         let dst_table = table.clone(); // 否则
-        self.push_tab(TabKind::Transfer(TransferDoc { src_conn: src, dst_conn: dst, table, dst_table, cols, where_clause: String::new(), status: String::new() })); // 目标表与源表同名
+        self.push_tab(TabKind::Transfer(TransferDoc { src_conn: src, dst_conn: dst, table, dst_table, cols, where_clause: String::new(), overwrite: false, status: String::new() })); // 目标表与源表同名
     } // 推入传输标签
 // 结构结束
     pub fn open_settings(&mut self) { // 函数结束
@@ -1056,7 +1045,7 @@ impl NavicatApp { // 为 NavicatApp 实现
             *existing = conn.clone(); // 覆盖
         } // if 结束
         self.engines.remove(&conn.id); // 移除旧引擎缓存
-        self.store.save(); // 保存
+        self.store.save_ignore_error(); // 保存
         self.log(format!("已保存连接: {}", conn.name)); // 记录日志
         self.open_connection(conn.id); // 打开连接
     } // 函数结束
@@ -1064,7 +1053,7 @@ impl NavicatApp { // 为 NavicatApp 实现
     pub fn delete_connection(&mut self, id: String) { // 删除连接
         self.engines.remove(&id); // 移除引擎
         self.store.connections.retain(|c| c.id != id); // 移除连接
-        self.store.save(); // 保存
+        self.store.save_ignore_error(); // 保存
         self.log("已删除连接"); // 记录日志
     } // 函数结束
 
@@ -1108,7 +1097,7 @@ impl NavicatApp { // 为 NavicatApp 实现
                     c.sqlite_path = path.clone(); // 设置路径
                 } // if 结束
                 self.engines.remove(&conn_id); // 移除引擎缓存
-                self.store.save(); // 保存
+                self.store.save_ignore_error(); // 保存
                 self.open_connection(conn_id); // 打开连接
                 self.log(format!("SQLite 文件: {path}")); // 记录日志
             } // 分支结束
@@ -1118,12 +1107,12 @@ impl NavicatApp { // 为 NavicatApp 实现
     } // 函数结束
 
     pub fn save_snippets(&mut self) { // 保存代码片段
-        self.store.save(); // 保存
+        self.store.save_ignore_error(); // 保存
     } // 函数结束
     pub fn add_snippet(&mut self, name: String, sql: String) { // 添加代码片段
         if name.trim().is_empty() { return; } // 名称为空则返回
         self.store.snippets.push(Snippet { name, sql }); // 追加片段
-        self.store.save(); // 保存
+        self.store.save_ignore_error(); // 保存
     } // 函数结束
 
     pub fn toggle_theme(&mut self, ctx: &egui::Context) { // 切换主题
@@ -1138,7 +1127,7 @@ impl NavicatApp { // 为 NavicatApp 实现
         self.store.settings.theme = key.to_string(); // 写设置
         self.store.dark_mode = self.dark; // 写 dark_mode
         self.pal = theme::apply_theme(ctx, key); // 应用主题
-        self.store.save(); // 保存
+        self.store.save_ignore_error(); // 保存
     } // 函数结束
 } // impl 结束
 
@@ -1149,6 +1138,9 @@ fn summarize(results: &[QueryResult]) -> String { // 结果摘要函数
             lines.push(format!("错误: {}", e)); // 错误行
         } else if r.is_select { // 否则若为 SELECT
             lines.push(format!("查询成功: {} 行 ({:.1} ms)", r.rows.len(), r.elapsed_ms)); // 查询成功行
+            if r.truncated { // UI 行数达到上限
+                lines.push(format!("结果已截断，仅显示前 {} 行；请加 LIMIT 或使用导出获取完整数据", r.rows.len())); // 明确提示
+            } // if 结束
         } else { // 否则
             lines.push(format!("执行成功: {} 行受影响 ({:.1} ms)", r.affected, r.elapsed_ms)); // 执行成功行
         } // if 结束
@@ -1174,9 +1166,28 @@ pub fn short_id(id: &str) -> String { // 取短 id
 } // 函数结束
 
 pub fn default_export_dir() -> std::path::PathBuf { // 默认导出目录
-    let d = std::env::var("USERPROFILE").map(|p| std::path::PathBuf::from(p).join("Documents").join("navicat-rs")).unwrap_or_else(|_| std::path::PathBuf::from(".")); // 计算目录路径
-    std::fs::create_dir_all(&d).ok(); // 创建目录
+    let d = home_dir() // 当前用户主目录
+        .map(|p| p.join("Documents").join("navicat-rs")) // 跨平台默认文档目录
+        .unwrap_or_else(|| std::path::PathBuf::from(".").join("navicat-rs")); // 无主目录时使用当前目录
+    let _ = crate::fsutil::create_private_dir(&d); // 创建目录并限制其他用户访问
     d // 返回目录
+} // 函数结束
+fn home_dir() -> Option<std::path::PathBuf> { // 跨平台用户主目录
+    #[cfg(windows)] // Windows
+    { // 语句
+        if let Some(p) = std::env::var_os("USERPROFILE") { // 首选 USERPROFILE
+            if !p.is_empty() { return Some(std::path::PathBuf::from(p)); } // 返回
+        } // if 结束
+        let drive = std::env::var_os("HOMEDRIVE")?; // 旧环境兜底
+        let path = std::env::var_os("HOMEPATH")?; // 旧环境兜底
+        let mut full = std::path::PathBuf::from(drive); // 盘符
+        full.push(path); // 追加主目录
+        return Some(full); // 返回
+    } // windows 分支结束
+    #[cfg(not(windows))] // Unix / macOS
+    { // 语句
+        std::env::var_os("HOME").map(std::path::PathBuf::from) // 使用 HOME
+    } // 分支结束
 } // 函数结束
 pub fn default_export_path() -> String { // 默认导出文件路径
     default_export_dir().join("export.csv").to_string_lossy().to_string() // 拼接路径

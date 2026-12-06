@@ -54,7 +54,7 @@ pub fn draw(app: &mut NavicatApp, ctx: &egui::Context) { // 绘制对象树面�
             if let Some(z) = new_zoom { // 若有新的缩放值
                 let z = (z * 10.0).round() / 10.0; // 取整到 0.1
                 app.store.settings.tree_zoom = z; // 写回设置
-                app.store.save(); // 保存设置
+                app.store.save_ignore_error(); // 保存设置
                 zoom = z; // 更新局部缩放
             } // if 结束
             ui.add(egui::TextEdit::singleline(&mut app.tree_search).hint_text("\u{1F50D} 搜索连接/对象").desired_width(f32::INFINITY)); // 搜索框
@@ -202,11 +202,11 @@ pub fn draw(app: &mut NavicatApp, ctx: &egui::Context) { // 绘制对象树面�
                     })), // 构造结束
                     Pending::Favorite(id, t) => { // 收藏表
                         let key = format!("{}||{}", id, t); // 收藏键
-                        if !app.store.favorites.contains(&key) { app.store.favorites.push(key); app.store.save(); } // 不存在则加入并保存
+                        if !app.store.favorites.contains(&key) { app.store.favorites.push(key); app.store.save_ignore_error(); } // 不存在则加入并保存
                     } // 分支结束
                     Pending::Unfavorite(id, t) => { // 取消收藏
                         let key = format!("{}||{}", id, t); // 收藏键
-                        app.store.favorites.retain(|k| k != &key); app.store.save(); // 移除并保存
+                        app.store.favorites.retain(|k| k != &key); app.store.save_ignore_error(); // 移除并保存
                     } // 分支结束
                 } // match 结束
             } // if 结束

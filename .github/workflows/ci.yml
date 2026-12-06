@@ -17,13 +17,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest, macos-latest, windows-latest ]
+        os: [ ubuntu-22.04, macos-latest, windows-latest ]
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Linux GUI deps
-        if: matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -48,8 +48,11 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
         continue-on-error: true
 
+      - name: Test
+        run: cargo test --all-targets --locked
+
       - name: Build (release)
-        run: cargo build --release --verbose
+        run: cargo build --release --locked --verbose
 
       - name: Smoke test
         shell: bash

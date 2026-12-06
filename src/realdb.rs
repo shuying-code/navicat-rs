@@ -5,29 +5,43 @@
 //! 执行真实 SQL。没有内置驱动的引擎仍使用离线演示数据，但连接配置会完整记录，
 //! 便于日后补充驱动。
 
-use crate::db::QueryResult; // 引入统一查询结果类型
+use crate::db::{QueryResult, UI_ROW_LIMIT}; // 引入统一查询结果类型与 UI 行数上限
 use crate::model::{Connection, DbKind}; // 引入连接配置与引擎种类
+use postgres::Config; // 引入安全的连接配置构造器
 use std::time::Instant; // 引入计时器
 
-/// 把连接配置拼成 PostgreSQL 连接串。
-fn pg_config(conn: &Connection) -> String { // 生成 libpq 风格连接串
-    let mut s = format!( // 拼接基础参数
-        "host={} port={} user={} dbname={} connect_timeout=6", // 键值对格式
-        if conn.host.trim().is_empty() { "localhost" } else { conn.host.trim() }, // 主机（空则用 localhost）
-        if conn.port == 0 { 5432 } else { conn.port }, // 端口（0 则用 5432）
-        conn.username, // 用户名
-        conn.database // 数据库名
-    ); // format 结束
-    if !conn.password.is_empty() { // 仅当存在密码时才附加
-        s.push_str(&format!(" password={}", conn.password)); // 追加密码参数
+/// 使用结构化配置而不是拼接 key=value 字符串，避免密码/主机中的空格、
+/// 引号等字符破坏参数边界，也避免注入额外连接选项。
+fn pg_config(conn: &Connection) -> Result<Config, String> { // 构造 PostgreSQL 配置
+    if conn.ssl { // SSL/TLS 当前没有编译 TLS 后端
+        return Err("当前构建尚未启用 PostgreSQL TLS 支持；为避免把“SSL 已启用”误当作加密连接，已拒绝连接。请关闭 SSL/TLS 或改用其他客户端。".into()); // 明确失败
     } // if 结束
-    s // 返回连接串
+    if conn.ssh_tunnel { // SSH 隧道当前未实现
+        return Err("当前构建尚未实现 SSH 隧道；为避免把“SSH 已启用”误当作安全连接，已拒绝连接。请关闭 SSH 隧道或改用其他客户端。".into()); // 明确失败
+    } // if 结束
+    let mut cfg = Config::new(); // 新建配置
+    let host = conn.host.trim(); // 主机
+    cfg.host(if host.is_empty() { "localhost" } else { host }) // 空主机回退
+        .port(if conn.port == 0 { 5432 } else { conn.port }) // 端口
+        .connect_timeout(std::time::Duration::from_secs(6)) // 连接超时
+        .application_name("navicat-rs"); // 应用名
+    if !conn.username.trim().is_empty() { // 用户名非空
+        cfg.user(conn.username.trim()); // 使用用户输入
+    } // if 结束
+    if !conn.database.trim().is_empty() { // 数据库非空
+        cfg.dbname(conn.database.trim()); // 使用数据库名
+    } // if 结束
+    if !conn.password.is_empty() { // 密码非空
+        cfg.password(&conn.password); // 结构化传递密码
+    } // if 结束
+    Ok(cfg) // 返回配置
 } // pg_config 结束
 
 /// 尝试真实连接并返回服务器版本字符串。
 pub fn pg_test(conn: &Connection) -> Result<String, String> { // 测试 PostgreSQL 连接
-    use postgres::{Client, NoTls}; // 使用 postgres 驱动（明文连接）
-    let mut client = Client::connect(&pg_config(conn), NoTls).map_err(|e| e.to_string())?; // 建立连接，失败转字符串
+    use postgres::NoTls; // 使用 postgres 驱动（明文连接）
+    let cfg = pg_config(conn)?; // 构造配置
+    let mut client = cfg.connect(NoTls).map_err(|e| e.to_string())?; // 建立连接，失败转字符串
     let row = client.query_one("SELECT version()", &[]).map_err(|e| e.to_string())?; // 查询服务器版本
     Ok(row.get::<_, String>(0)) // 返回版本字符串
 } // pg_test 结束
@@ -35,8 +49,12 @@ pub fn pg_test(conn: &Connection) -> Result<String, String> { // 测试 PostgreS
 /// 针对在线 PostgreSQL 服务器执行一条或多条语句，并把结果映射为与 SQLite
 /// 引擎一致的 `QueryResult` 形状。
 pub fn pg_run(conn: &Connection, sql: &str) -> Vec<QueryResult> { // 在 PostgreSQL 上执行 SQL
-    use postgres::{Client, NoTls, SimpleQueryMessage}; // 使用 simple_query 接口
-    let mut client = match Client::connect(&pg_config(conn), NoTls) { // 建立连接
+    use postgres::{NoTls, SimpleQueryMessage}; // 使用 simple_query 接口
+    let cfg = match pg_config(conn) { // 构造配置
+        Ok(c) => c, // 成功
+        Err(e) => return vec![QueryResult { error: Some(e), statement: sql.to_string(), ..Default::default() }], // 配置错误直接返回
+    }; // match 结束
+    let mut client = match cfg.connect(NoTls) { // 建立连接
         Ok(c) => c, // 连接成功
         Err(e) => { // 连接失败
             return vec![QueryResult { error: Some(format!("连接失败: {e}")), statement: sql.to_string(), ..Default::default() }]; // 返回错误结果
@@ -48,6 +66,7 @@ pub fn pg_run(conn: &Connection, sql: &str) -> Vec<QueryResult> { // 在 Postgre
             let mut results: Vec<QueryResult> = Vec::new(); // 结果集合
             let mut cols: Vec<String> = Vec::new(); // 列名缓存
             let mut rows: Vec<Vec<Option<String>>> = Vec::new(); // 行数据缓存
+            let mut truncated = false; // 当前结果是否截断
             for m in msgs { // 遍历每条返回消息
                 match m { // 分类处理消息
                     SimpleQueryMessage::Row(r) => { // 一行数据
@@ -58,7 +77,11 @@ pub fn pg_run(conn: &Connection, sql: &str) -> Vec<QueryResult> { // 在 Postgre
                         for i in 0..cols.len() { // 遍历每一列
                             rec.push(r.get(i).map(|s| s.to_string())); // 取值并转字符串
                         } // for 结束
-                        rows.push(rec); // 压入行数据
+                        if rows.len() < UI_ROW_LIMIT { // 仅保留 UI 上限内的行
+                            rows.push(rec); // 压入行数据
+                        } else { // 超过上限
+                            truncated = true; // 标记截断
+                        } // if 结束
                     } // Row 分支结束
                     SimpleQueryMessage::CommandComplete(n) => { // 一条语句执行完成
                         if !rows.is_empty() { // 若之前有查询行，先产出 SELECT 结果
@@ -68,8 +91,10 @@ pub fn pg_run(conn: &Connection, sql: &str) -> Vec<QueryResult> { // 在 Postgre
                                 is_select: true, // 标记为 SELECT
                                 statement: sql.to_string(), // 原始语句
                                 elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0, // 耗时（毫秒）
+                                truncated, // 截断标记
                                 ..Default::default() // 其余字段默认
                             }); // push 结束
+                            truncated = false; // 重置
                         } // if 结束
                         results.push(QueryResult { // 产出受影响行数结果
                             affected: n as i64, // 影响行数
@@ -88,6 +113,7 @@ pub fn pg_run(conn: &Connection, sql: &str) -> Vec<QueryResult> { // 在 Postgre
                     is_select: true, // 标记 SELECT
                     statement: sql.to_string(), // 语句
                     elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0, // 耗时
+                    truncated, // 截断标记
                     ..Default::default() // 其余默认
                 }); // push 结束
             } // if 结束

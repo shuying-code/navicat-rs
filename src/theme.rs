@@ -244,21 +244,21 @@ pub fn apply_theme(ctx: &egui::Context, key: &str) -> Palette { // 应用主题
     visuals.extreme_bg_color = p.bg; // 极端背景色
     visuals.faint_bg_color = p.panel_alt; // 淡背景色
     visuals.widgets.noninteractive.bg_fill = p.panel; // 非交互控件背景
-    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, p.text); // 非交互控件前景
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, p.text); // 非交互控件前景
     visuals.widgets.inactive.bg_fill = p.panel_alt; // 未激活控件背景
     visuals.widgets.inactive.weak_bg_fill = p.panel_alt; // 未激活控件弱背景
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, p.text); // 未激活控件前景
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, p.text); // 未激活控件前景
     visuals.widgets.hovered.bg_fill = p.accent_soft; // 悬停控件背景
     visuals.widgets.hovered.weak_bg_fill = p.accent_soft; // 悬停控件弱背景
-    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, p.text); // 悬停控件前景
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, p.text); // 悬停控件前景
     visuals.widgets.active.bg_fill = p.accent; // 激活控件背景
     visuals.widgets.active.weak_bg_fill = p.accent; // 激活控件弱背景
     // 注意：egui 中 RichText::strong() 的文字颜色取自 widgets.active.text_color()，
     // 因此这里用主题前景色而非纯白，避免“标题/加粗内容字”在浅色主题下看不见或深色主题下变暗。
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0, p.text); // 激活控件前景
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, p.text); // 激活控件前景
     visuals.selection.bg_fill = p.selection; // 选区背景
-    visuals.selection.stroke = Stroke::new(1.0, p.accent); // 选区描边
-    visuals.window_stroke = Stroke::new(1.0, p.border); // 窗口描边
+    visuals.selection.stroke = Stroke::new(1.0_f32, p.accent); // 选区描边
+    visuals.window_stroke = Stroke::new(1.0_f32, p.border); // 窗口描边
     visuals.window_rounding = Rounding::same(8.0); // 窗口圆角
     visuals.menu_rounding = Rounding::same(6.0); // 菜单圆角
     // 同时写入“浅色/深色”两套样式，并显式设置当前主题，确保所有面板/控件都使用本主题的

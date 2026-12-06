@@ -11,6 +11,8 @@ mod db; // SQLite 引擎与 SQL 工具
 mod realdb; // 其它引擎的真实网络驱动
 mod theme; // 主题与配色
 mod ui; // 各类 UI 面板
+mod secrets; // 本地凭据保护
+mod fsutil; // 跨平台文件安全替换
 
 /// SQLite 引擎层的无界面功能自检。
 /// 运行方式：navicat-rs.exe --selftest
@@ -215,8 +217,8 @@ fn main() -> eframe::Result<()> { // 返回 eframe 运行结果
     } // if 结束
     let options = eframe::NativeOptions { // 配置原生窗口
         viewport: egui::ViewportBuilder::default() // 默认视口构建器
-            .with_inner_size([1440.0, 900.0]) // 初始窗口尺寸
-            .with_min_inner_size([1000.0, 640.0]) // 最小窗口尺寸
+            .with_inner_size([960.0, 540.0]) // 兼容 1024×600 等老屏幕的初始尺寸
+            .with_min_inner_size([760.0, 440.0]) // 允许老设备缩小窗口
             .with_title("navicat-rs"), // 窗口标题
         ..Default::default() // 其它选项默认
     }; // NativeOptions 结束

@@ -8,7 +8,7 @@
 <p>
   <img alt="CI" src="https://github.com/shuying-code/navicat-rs/actions/workflows/ci.yml/badge.svg">
   <img alt="build" src="https://github.com/shuying-code/navicat-rs/actions/workflows/build.yml/badge.svg">
-  <img alt="Rust" src="https://img.shields.io/badge/rust-1.75%2B-orange">
+  <img alt="Rust" src="https://img.shields.io/badge/rust-1.89%2B-orange">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2f6fed">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Release" src="https://img.shields.io/github/v/release/shuying-code/navicat-rs?display_name=tag">
@@ -29,7 +29,7 @@ Navicat 的付费与登录主要约束**云端 / 订阅**能力（云同步、�
 ## 功能
 
 - **数据表**：分页浏览、过滤、内联编辑、增删行、排序（点击表头）、导出。
-- **SQL 查询**：多语句执行、`Ctrl+Enter`、结果多网格、耗时 / 行数、Explain 执行计划树、SQL 美化、SQL 大纲 / 重构建议、查询历史。
+- **SQL 查询**：多语句执行、`Ctrl+Enter`、结果多网格、耗时 / 行数、Explain 执行计划树、SQL 美化、SQL 大纲 / 重构建议、查询历史。结果默认每批显示 200 行、单次查询界面最多 5000 行，导出仍为全量，避免海量结果拖慢界面。
 - **设计与建模**：表结构设计器（列编辑 → DDL）、ER 图、查询构建器、模型设计器（概念 / 逻辑 / 物理 · 反向工程 · 对比 · 同步）。
 - **数据搬运**：数据传输（列映射 + WHERE 过滤）、数据同步 / 结构同步、导入向导（CSV / JSON / SQL）、导出向导（CSV / JSON / SQL / HTML）、数据泵（整库 / 单表 SQL）。
 - **运维与增强**：备份 / 还原（含内存库 `VACUUM INTO`）、服务器监控、数据剖析、模式分析、数据生成、数据脱敏、图表、数据字典、报表。
@@ -62,7 +62,7 @@ Navicat 的付费与登录主要约束**云端 / 订阅**能力（云同步、�
 
 ## 构建
 
-需要 Rust 1.75+（推荐 stable）。
+需要 Rust 1.89+（推荐 stable）。
 
 ```bash
 cargo build --release
@@ -95,7 +95,7 @@ cargo build --release
 ## 预编译 / 跨平台产物
 
 - **Releases**：<https://github.com/shuying-code/navicat-rs/releases>（Windows x64 可执行文件/zip、macOS universal tar.gz、Linux x64 tar.gz；由 `build.yml` 跨平台构建并附加）。
-- **CI 构建矩阵**：`.github/workflows/ci.yml` 在 `ubuntu-latest / macos-latest / windows-latest` 三平台构建并运行 `--selftest`。
+- **CI 构建矩阵**：`.github/workflows/ci.yml` 在 `ubuntu-22.04 / macos-latest / windows-latest` 三平台执行单元测试、构建并运行 `--selftest`（Linux 制品基于 glibc 2.35，兼容更老发行版）。
 - **容器镜像（GHCR）**：
 
 ```bash
@@ -122,10 +122,18 @@ navicat-rs --selftest   # 无头自检（SQLite 引擎层 + 关键功能，22 �
 | macOS | `~/Library/Application Support/navicat-rs/navicat-rs.json` |
 | Linux | `$XDG_CONFIG_HOME/navicat-rs/navicat-rs.json` 或 `~/.config/navicat-rs/navicat-rs.json` |
 
+## 安全与低配设备
+
+- **连接密码保护**：Windows 上使用 **DPAPI** 加密存储；macOS / Linux 上依赖目录 `0700` / 文件 `0600` 权限隔离其他本机用户（不伪装成加密）；配置文件以临时文件 + 原子替换写入，避免坏档。逐连接提供「保存密码」开关。
+- **导出防注入**：CSV 导出的单元格自动中和 `= / + / - / @` 公式前缀；HTML 报表对标题与单元格做转义，防止 XSS。
+- **PostgreSQL 安全边界**：SSL/TLS 与 SSH 隧道当前未编译/未实现，开启时**明确拒绝连接**而不是静默明文传输；现有实现仅支持明文直连（内网/本机场景）。
+- **低配与老设备适配**：初始窗口 960×540、最小 760×440（适配 1024×600 小屏）；表格分页浏览（每页 10–5000 行，默认 200）；查询结果分批渲染（每批 200 行、界面最多 5000 行）；Release 启用 thin-LTO + `strip`，二进制更小。
+
 ## 验收
 
 - `--selftest` 覆盖引擎与关键功能共 **22 项，全部通过**。
 - CI 三平台（Windows / macOS / Ubuntu）构建 + 自检 **全部 success**。
+- `cargo test` 单元测试覆盖安全边界（配置原子写入、查询行数上限、备份还原、CSV 公式中和、HTML XSS 转义、JSON 整批回滚、脚本事务回滚、凭据往返）。
 - 6 套主题逐一截图核对正文 / 加粗标题 / 表头 / 按钮文字可读性（`work/theme_*.png`）。
 
 ## 数据库后端
@@ -133,7 +141,7 @@ navicat-rs --selftest   # 无头自检（SQLite 引擎层 + 关键功能，22 �
 | 引擎 | 状态 |
 |---|---|
 | SQLite | **完全真实**：连接、查询、CRUD、DDL、脚本、外键、PRAGMA（`rusqlite` bundled，跨平台） |
-| PostgreSQL | **真实网络协议**：连接测试 + 真实查询（纯 Rust `postgres` 驱动） |
+| PostgreSQL | **真实网络协议**：连接测试 + 真实查询（纯 Rust `postgres` 驱动；SSL/TLS 与 SSH 隧道尚未实现，开启时明确拒绝连接） |
 | MySQL / MariaDB / Oracle / SQL Server / MongoDB / Redis / Snowflake / 达梦 / ODBC | 连接配置 + 离线演示 schema（界面 / 工作流完整；驱动层已抽象，可按 `src/realdb.rs` 模式逐个接入） |
 
 ## 命令行参数
