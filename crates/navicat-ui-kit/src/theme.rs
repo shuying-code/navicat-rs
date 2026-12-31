@@ -5,7 +5,7 @@ use egui::{Color32, Rounding, Stroke, Visuals}; // 引入 egui 颜色、圆角�
 
 /// 一套完整的界面调色板。
 #[derive(Clone)] // 派生：可克隆
-pub struct Palette {
+pub struct Palette { // 定义结构体 Palette
     // 调色板结构体
     pub bg: Color32,           // 页面背景色
     pub panel: Color32,        // 面板底色
@@ -26,24 +26,24 @@ pub struct Palette {
     pub grid_alt: Color32,     // 表格斑马纹底色
 } // 结构体结束
 
-impl Palette {
+impl Palette { // 实现方法或特征
     // 为 Palette 实现辅助方法
     /// 依据背景色亮度选择对比度最高的前景色（近黑或纯白），
     /// 用于“实心按钮”上的文字，确保任意主题下按钮文字都清晰可读。
-    pub fn contrast_text(&self, bg: Color32) -> Color32 {
+    pub fn contrast_text(&self, bg: Color32) -> Color32 { // 定义公开函数 contrast_text
         // 计算与给定背景对比最佳的文字色
-        fn lin(c: u8) -> f32 {
+        fn lin(c: u8) -> f32 { // 定义函数 lin
             // 把 sRGB 单通道线性化（WCAG 相对亮度计算用）
             let s = c as f32 / 255.0; // 归一化到 0..1
-            if s <= 0.03928 {
+            if s <= 0.03928 { // 条件判断
                 // 低值区间
                 s / 12.92 // 线性段
-            } else {
+            } else { // 否则分支
                 // 高值区间
                 ((s + 0.055) / 1.055).powf(2.4) // 幂函数段
             } // if 结束
         } // lin 结束
-        let lum = |c: Color32| -> f32 {
+        let lum = |c: Color32| -> f32 { // 绑定变量 lum
             // 计算颜色相对亮度
             0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b()) // 加权求和
         }; // 闭包结束
@@ -53,10 +53,10 @@ impl Palette {
         let dark_l = lum(dark); // 近黑亮度
         let ratio_white = (white_l + 0.05) / (bg_l + 0.05); // 与白色的对比度
         let ratio_dark = (bg_l + 0.05) / (dark_l + 0.05); // 与近黑的对比度
-        if ratio_white >= ratio_dark {
+        if ratio_white >= ratio_dark { // 条件判断
             // 若白色对比更高
             Color32::WHITE // 用白色
-        } else {
+        } else { // 否则分支
             // 否则
             dark // 用近黑色
         } // if 结束
@@ -64,9 +64,9 @@ impl Palette {
 } // impl Palette 结束
 
 /// 浅色主题调色板。
-pub fn light() -> Palette {
+pub fn light() -> Palette { // 定义公开函数 light
     // 返回浅色调色板
-    Palette {
+    Palette { // 构造或分支 Palette
         // 构造调色板
         bg: Color32::from_rgb(0xF3, 0xF4, 0xF6), // 页面背景
         panel: Color32::from_rgb(0xFF, 0xFF, 0xFF), // 面板底
@@ -89,9 +89,9 @@ pub fn light() -> Palette {
 } // light 结束
 
 /// 深色主题调色板。
-pub fn dark() -> Palette {
+pub fn dark() -> Palette { // 定义公开函数 dark
     // 返回深色调色板
-    Palette {
+    Palette { // 构造或分支 Palette
         // 构造调色板
         bg: Color32::from_rgb(0x1E, 0x20, 0x24), // 页面背景
         panel: Color32::from_rgb(0x25, 0x28, 0x2D), // 面板底
@@ -116,7 +116,7 @@ pub fn dark() -> Palette {
 // ----------------- 多主题支持 -----------------
 /// 单个主题的元信息（key 用于持久化，label 用于界面显示，dark 表示明暗）。
 #[derive(Clone, Copy)] // 派生：可克隆、可拷贝
-pub struct ThemeInfo {
+pub struct ThemeInfo { // 定义结构体 ThemeInfo
     // 主题元信息结构体
     pub key: &'static str,   // 主题唯一 key
     pub label: &'static str, // 主题显示名
@@ -124,64 +124,64 @@ pub struct ThemeInfo {
 } // 结构体结束
 
 /// 可供用户选择的主题列表（key 用于持久化，label 用于界面显示）。
-pub const THEMES: &[ThemeInfo] = &[
+pub const THEMES: &[ThemeInfo] = &[ // 定义常量 THEMES
     // 主题常量数组
-    ThemeInfo {
-        key: "light",
-        label: "浅色",
-        dark: false,
+    ThemeInfo { // 构造或分支 ThemeInfo
+        key: "light", // 字段/参数 key
+        label: "浅色", // 字段/参数 label
+        dark: false, // 字段/参数 dark
     }, // 浅色
-    ThemeInfo {
-        key: "dark",
-        label: "深色",
-        dark: true,
+    ThemeInfo { // 构造或分支 ThemeInfo
+        key: "dark", // 字段/参数 key
+        label: "深色", // 字段/参数 label
+        dark: true, // 字段/参数 dark
     }, // 深色
-    ThemeInfo {
-        key: "midnight",
-        label: "午夜蓝",
-        dark: true,
+    ThemeInfo { // 构造或分支 ThemeInfo
+        key: "midnight", // 字段/参数 key
+        label: "午夜蓝", // 字段/参数 label
+        dark: true, // 字段/参数 dark
     }, // 午夜蓝
-    ThemeInfo {
-        key: "forest",
-        label: "森林",
-        dark: true,
+    ThemeInfo { // 构造或分支 ThemeInfo
+        key: "forest", // 字段/参数 key
+        label: "森林", // 字段/参数 label
+        dark: true, // 字段/参数 dark
     }, // 森林
-    ThemeInfo {
-        key: "sand",
-        label: "暖沙",
-        dark: false,
+    ThemeInfo { // 构造或分支 ThemeInfo
+        key: "sand", // 字段/参数 key
+        label: "暖沙", // 字段/参数 label
+        dark: false, // 字段/参数 dark
     }, // 暖沙
-    ThemeInfo {
-        key: "graphite",
-        label: "石墨",
-        dark: true,
+    ThemeInfo { // 构造或分支 ThemeInfo
+        key: "graphite", // 字段/参数 key
+        label: "石墨", // 字段/参数 label
+        dark: true, // 字段/参数 dark
     }, // 石墨
 ]; // 数组结束
 
 /// 判断指定 key 的主题是否为深色。
-pub fn is_dark(key: &str) -> bool {
+pub fn is_dark(key: &str) -> bool { // 定义公开函数 is_dark
     // 查询主题明暗属性
-    THEMES
-        .iter()
-        .find(|t| t.key == key)
-        .map(|t| t.dark)
+    THEMES // 执行语句
+        .iter() // 调用方法 iter
+        .find(|t| t.key == key) // 调用方法 find
+        .map(|t| t.dark) // 映射转换值
         .unwrap_or(false) // 找到则取其 dark，否则默认 false
 } // is_dark 结束
 
 /// 返回指定 key 的主题显示名。
-pub fn label_of(key: &str) -> &'static str {
+pub fn label_of(key: &str) -> &'static str { // 定义公开函数 label_of
     // 查询主题显示名
-    THEMES
-        .iter()
-        .find(|t| t.key == key)
-        .map(|t| t.label)
+    THEMES // 执行语句
+        .iter() // 调用方法 iter
+        .find(|t| t.key == key) // 调用方法 find
+        .map(|t| t.label) // 映射转换值
         .unwrap_or("浅色") // 找到则取其 label，否则默认“浅色”
 } // label_of 结束
 
 /// 午夜蓝主题调色板。
-pub fn midnight() -> Palette {
+pub fn midnight() -> Palette { // 定义公开函数 midnight
     // 返回午夜蓝调色板
-    Palette {
+    Palette { // 构造或分支 Palette
         // 构造调色板
         bg: Color32::from_rgb(0x0F, 0x17, 0x20), // 页面背景
         panel: Color32::from_rgb(0x14, 0x1C, 0x28), // 面板底
@@ -204,9 +204,9 @@ pub fn midnight() -> Palette {
 } // midnight 结束
 
 /// 森林主题调色板。
-pub fn forest() -> Palette {
+pub fn forest() -> Palette { // 定义公开函数 forest
     // 返回森林调色板
-    Palette {
+    Palette { // 构造或分支 Palette
         // 构造调色板
         bg: Color32::from_rgb(0x12, 0x21, 0x1B), // 页面背景
         panel: Color32::from_rgb(0x17, 0x2A, 0x22), // 面板底
@@ -229,9 +229,9 @@ pub fn forest() -> Palette {
 } // forest 结束
 
 /// 暖沙主题调色板。
-pub fn sand() -> Palette {
+pub fn sand() -> Palette { // 定义公开函数 sand
     // 返回暖沙调色板
-    Palette {
+    Palette { // 构造或分支 Palette
         // 构造调色板
         bg: Color32::from_rgb(0xF6, 0xF1, 0xE7), // 页面背景
         panel: Color32::from_rgb(0xFF, 0xFD, 0xF9), // 面板底
@@ -254,9 +254,9 @@ pub fn sand() -> Palette {
 } // sand 结束
 
 /// 石墨主题调色板。
-pub fn graphite() -> Palette {
+pub fn graphite() -> Palette { // 定义公开函数 graphite
     // 返回石墨调色板
-    Palette {
+    Palette { // 构造或分支 Palette
         // 构造调色板
         bg: Color32::from_rgb(0x0E, 0x0E, 0x10), // 页面背景
         panel: Color32::from_rgb(0x16, 0x16, 0x18), // 面板底
@@ -279,9 +279,9 @@ pub fn graphite() -> Palette {
 } // graphite 结束
 
 /// 根据主题 key 返回对应调色板（未知 key 回退为浅色）。
-pub fn palette(key: &str) -> Palette {
+pub fn palette(key: &str) -> Palette { // 定义公开函数 palette
     // 主题 key → 调色板
-    match key {
+    match key { // 模式匹配分支
         // 匹配主题 key
         "dark" => dark(),         // 深色
         "midnight" => midnight(), // 午夜蓝
@@ -293,14 +293,14 @@ pub fn palette(key: &str) -> Palette {
 } // palette 结束
 
 /// 把指定主题应用到 egui 全局上下文，并返回其调色板。
-pub fn apply_theme(ctx: &egui::Context, key: &str) -> Palette {
+pub fn apply_theme(ctx: &egui::Context, key: &str) -> Palette { // 定义公开函数 apply_theme
     // 应用主题
     let p = palette(key); // 取调色板
     let dark_mode = is_dark(key); // 判断是否深色
-    let mut visuals = if dark_mode {
-        Visuals::dark()
-    } else {
-        Visuals::light()
+    let mut visuals = if dark_mode { // 声明可变变量 visuals
+        Visuals::dark() // 执行语句
+    } else { // 否则分支
+        Visuals::light() // 执行语句
     }; // 选择 egui 明/深底样式
     visuals.override_text_color = Some(p.text); // 覆盖全局文字色
     visuals.panel_fill = p.panel; // 面板填充色
@@ -327,14 +327,14 @@ pub fn apply_theme(ctx: &egui::Context, key: &str) -> Palette {
     visuals.menu_rounding = Rounding::same(6.0); // 菜单圆角
                                                  // 同时写入“浅色/深色”两套样式，并显式设置当前主题，确保所有面板/控件都使用本主题的
                                                  // 文字与背景色（内容字不因主题切换而变得难读）。
-    let theme = if dark_mode {
-        egui::ThemePreference::Dark
-    } else {
-        egui::ThemePreference::Light
+    let theme = if dark_mode { // 绑定变量 theme
+        egui::ThemePreference::Dark // 字段/参数 egui
+    } else { // 否则分支
+        egui::ThemePreference::Light // 字段/参数 egui
     }; // 构造主题偏好
     ctx.set_theme(theme); // 设定当前主题
     let vis2 = visuals.clone(); // 克隆一份样式用于闭包
-    ctx.all_styles_mut(move |style| {
+    ctx.all_styles_mut(move |style| { // 执行语句
         // 修改所有样式
         style.visuals = vis2.clone(); // 应用调色板
         style.spacing.item_spacing = egui::vec2(6.0, 5.0); // 控件间距

@@ -6,9 +6,8 @@
 **所有功能全部免費開放，無登入、無試用、無授權/權限限制。**
 
 <p>
-  <img alt="CI" src="https://github.com/shuying-code/navicat-rs/actions/workflows/ci.yml/badge.svg">
-  <img alt="build" src="https://github.com/shuying-code/navicat-rs/actions/workflows/build.yml/badge.svg">
-  <img alt="Rust" src="https://img.shields.io/badge/rust-1.75%2B-orange">
+  <img alt="Release Build" src="https://github.com/shuying-code/navicat-rs/actions/workflows/release.yml/badge.svg">
+  <img alt="Rust" src="https://img.shields.io/badge/rust-1.89%2B-orange">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2f6fed">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Release" src="https://img.shields.io/github/v/release/shuying-code/navicat-rs?display_name=tag">
@@ -20,9 +19,13 @@
 
 ---
 
-## 為何「無限制」
+## 選擇 navicat-rs 的理由（為何「無限制」）
 
 Navicat 的付費與登入主要約束的是**雲端 / 訂閱**能力（雲端同步、團隊協作、雲端自動化等）。本工具只實作**不依賴雲端**的本地資料庫管理能力，因此天生不需要帳號、不需要付費、沒有配額。設計上移除了登入 / 訂閱 / 授權限制，所有本地功能無條件可用。
+
+- **單檔 + 零 WebView**：純 Rust + `egui/eframe` 建置，雙擊即用，內嵌中文字型。
+- **7-Crate 並行 Workspace**：依 DDD 四層邊界拆分獨立 Crate，編譯並行度高、職責清晰。
+- **安全與低配友善**：Windows DPAPI 密碼保護、匯出防注入、設定原子寫入。
 
 ---
 
@@ -37,6 +40,28 @@ Navicat 的付費與登入主要約束的是**雲端 / 訂閱**能力（雲端�
 - **其他**：AI 助手、自動化 / 排程任務、程式碼片段、使用者與權限（全部開放）、設定（多主題 / 樹縮放 / 自動提交 / 刪除確認）。
 - **多主題**：淺色 / 深色 / 午夜藍 / 森林 / 暖沙 / 石墨；任意主題下正文與按鈕文字皆保持高對比可讀。
 
+## 技術棧與架構
+
+| 層 / 類別 | 技術 / 說明 |
+|---|---|
+| GUI 框架 | `egui 0.29` / `eframe 0.29`（`glow` + `default_fonts`，無 WebView） |
+| 資料庫驅動 | `rusqlite 0.31`（SQLite `bundled` + `backup`）；`postgres 0.19`（純 Rust PostgreSQL） |
+| 憑據保護 | `winapi 0.3`（Windows DPAPI）；macOS / Linux 目錄 `0700` / 檔案 `0600` |
+| 序列化與工具 | `serde` / `serde_json` / `csv` / `base64` / `anyhow` / `chrono` / `uuid` / `rand` |
+| 發布建置 | Rust `1.89+`、`edition = "2021"`、thin-LTO、`strip = true` |
+
+```text
+navicat-app (bin: navicat-rs)
+  ├── navicat-ui-workspace  (物件樹 / 資料表 / SQL 查詢 / 設計器 / ER 圖 / 查詢建構器)
+  ├── navicat-ui-tools      (資料分析 / 資料搬移 / 治理 / 維運與 AI)
+  ├── navicat-ui-kit        (主題 / 字型 / 公共元件)
+  ├── navicat-infra-db      (SQLite / PostgreSQL / --selftest)
+  └── navicat-infra-storage (設定持久化 / 原子寫入 / DPAPI / fsutil)
+            │
+            ▼
+      navicat-domain        (領域模型 / DbEngine trait / SQL 與檔案工具 / WorkspaceState)
+```
+
 ## 圖形介面（GUI）
 
 - **純 Rust + egui/eframe**：單檔 exe，無需 WebView，雙擊即用；內嵌中文字型，無缺字方框。
@@ -49,13 +74,13 @@ Navicat 的付費與登入主要約束的是**雲端 / 訂閱**能力（雲端�
 
 | 平台 | 狀態 | 說明 |
 |---|---|---|
-| Windows x64 | ✅ 已建置驗證 | 建議 MSVC 工具鏈；Release 提供預編譯執行檔 |
-| macOS（Intel / Apple Silicon） | ✅ CI 建置（universal） | 由 `build.yml` 產出通用二進位檔 |
-| Linux（X11 / Wayland） | ✅ CI 建置 | 由 `build.yml` 產出 x64 壓縮包（需系統 GUI 依賴） |
+| Windows x64 | ✅ 已建置驗證 | 建議 MSVC 工具鏈；Release 提供預編譯執行檔與 zip |
+| macOS（Intel / Apple Silicon） | ✅ CI 建置（universal） | 由 `release.yml` 產出通用二進位檔 |
+| Linux（X11 / Wayland） | ✅ CI 建置 | 由 `release.yml` 於 `ubuntu-22.04` 產出 x64 壓縮包（需系統 GUI 依賴） |
 
 ## 建置
 
-需要 Rust 1.75+（建議 stable）。
+需要 Rust **1.89+**（建議 stable，`edition = "2021"`）。
 
 ```bash
 cargo build --release
@@ -87,8 +112,8 @@ cargo build --release
 
 ## 預編譯 / 跨平台產物
 
-- **Releases**：<https://github.com/shuying-code/navicat-rs/releases>（Windows x64 執行檔/zip、macOS universal tar.gz、Linux x64 tar.gz；由 `build.yml` 建置）。
-- **CI 建置矩陣**：`.github/workflows/ci.yml` 在 `ubuntu-latest / macos-latest / windows-latest` 建置並執行 `--selftest`。
+- **Releases**：<https://github.com/shuying-code/navicat-rs/releases>（Windows x64 執行檔/zip、macOS universal tar.gz、Linux x64 tar.gz）。
+- **統一發布工作流**：`.github/workflows/release.yml`（`Release Build`）支援手動觸發及 `vXX.XX.XX` 標籤觸發，並行建置 Windows / macOS universal / Linux x64 產物與 GHCR 映像，自動產生 `SHA256SUMS.txt` 並附加至 Release。
 - **容器映像（GHCR）**：
 
 ```bash
@@ -100,63 +125,94 @@ docker run --rm ghcr.io/shuying-code/navicat-rs:latest --selftest
 
 ```bash
 navicat-rs              # 啟動 GUI
-navicat-rs --selftest   # 無頭自檢（SQLite 引擎 + 關鍵功能，22 項）
+navicat-rs --selftest   # 無頭自檢（22 項）
 ```
 
-首次啟動會自動建立「範例資料庫 (SQLite)」（4 張表 + 1 個檢視 + 示範資料）。左側物件樹雙擊表即可瀏覽；頂部工具列可開啟查詢 / 設計表 / ER 圖 / 查詢建構 / 傳輸 / 匯入 / 匯出 / 備份 / 監控 / 圖表 / 剖析 / AI 等全部頁面。
+首次啟動會自動建立「示例資料庫 (SQLite)」（4 張表 + 1 個檢視 + 示範資料）。
 
-## 工作區（本地設定）
+## 設定
 
-設定與狀態（連線、歷史、收藏、主題、設定）保存在各平台的使用者設定目錄：
+設定持久化於本地 JSON 設定檔。可選環境變數：
 
-| 平台 | 路徑 |
+| 變數 | 說明 |
+|---|---|
+| `NAVICAT_RS_THEME` | 啟動主題：`light` / `dark` / `midnight` / `forest` / `sand` / `graphite` |
+| `NAVICAT_RS_DEMO` | `1` 開啟範例查詢與表；`all` 開啟全部功能頁 |
+| `NAVICAT_RS_TAB` | 配合 demo 切換至標題含該子字串的分頁 |
+
+## 工作區與資料目錄
+
+| 平台 | 設定檔路徑 |
 |---|---|
 | Windows | `%APPDATA%\navicat-rs\navicat-rs.json` |
 | macOS | `~/Library/Application Support/navicat-rs/navicat-rs.json` |
 | Linux | `$XDG_CONFIG_HOME/navicat-rs/navicat-rs.json` 或 `~/.config/navicat-rs/navicat-rs.json` |
 
-## 驗收
+預設匯出與備份目錄：`~/Documents/navicat-rs`。
 
-- `--selftest` 覆蓋引擎與關鍵功能共 **22 項，全部通過**。
-- CI 三平台（Windows / macOS / Ubuntu）建置 + 自檢 **全部 success**。
-- 6 套主題逐一截圖核對正文 / 加粗標題 / 表頭 / 按鈕文字可讀性。
-
-## 資料庫後端
+## API / CLI 與後端概覽
 
 | 引擎 | 狀態 |
 |---|---|
-| SQLite | **完全真實**：連線、查詢、CRUD、DDL、腳本、外鍵、PRAGMA（`rusqlite` bundled，跨平台） |
-| PostgreSQL | **真實網路協定**：連線測試 + 真實查詢（純 Rust `postgres` 驅動） |
-| MySQL / MariaDB / Oracle / SQL Server / MongoDB / Redis / Snowflake / 達夢 / ODBC | 連線設定 + 離線示範 schema（介面/工作流完整；驅動層已抽象，可依 `src/realdb.rs` 逐一接入） |
+| SQLite | **完全真實**（`rusqlite` bundled，跨平台） |
+| PostgreSQL | **真實網路協定**（純 Rust `postgres`；開啟 SSL/TLS 或 SSH 隧道時明確拒絕） |
+| MySQL / MariaDB / Oracle / SQL Server / MongoDB / Redis / Snowflake / 達夢 / ODBC | 連線設定 + 離線示範 schema（可依 `crates/navicat-infra-db/src/realdb.rs` 擴充） |
 
-## 命令列參數
+命令列參數：`--selftest`（無頭自檢，回傳 0/非 0 退出碼）。
 
-| 參數 | 說明 |
-|---|---|
-| （無） | 啟動 GUI |
-| `--selftest` | 無頭執行功能自檢，列印 `[PASS]/[FAIL]` 並以退出碼回傳結果（0=全通過） |
+## 專案結構
 
-## 環境變數（可選）
+已拆分為 **7-Crate 並行 Cargo Workspace**：
 
-| 變數 | 說明 |
-|---|---|
-| `NAVICAT_RS_THEME` | 啟動時指定主題：`light`/`dark`/`midnight`/`forest`/`sand`/`graphite` |
-| `NAVICAT_RS_DEMO` | `1` 開啟範例查詢與表；`all` 開啟全部功能頁（用於截圖/驗收） |
-| `NAVICAT_RS_TAB` | 搭配 demo，切換到標題含該子串的分頁 |
+```text
+crates/
+  navicat-domain/         領域層：model / engine trait / sql / fs / state
+  navicat-ui-kit/         UI 基礎：theme / fonts / widgets
+  navicat-infra-db/       資料庫基礎設施：db / realdb / selftest
+  navicat-infra-storage/  儲存基礎設施：store / secrets (DPAPI) / fsutil
+  navicat-ui-workspace/   工作區介面：tree / table / query / designer / er / qb
+  navicat-ui-tools/       工具集介面：analytics / data_flow / governance / ops_ai
+  navicat-app/            啟動入口（bin: navicat-rs）：main.rs / services.rs
+assets/  docs/  .github/workflows/release.yml  Dockerfile
+```
+
+## 驗收
+
+- `--selftest` **22 項全數通過**。
+- `cargo test` 覆蓋安全邊界（原子寫入、查詢上限、備份還原、CSV 公式中和、HTML XSS 轉義、交易回滾）。
+- 6 套主題皆完成截圖可讀性核對（`assets/themes.png`）。
 
 ## 常見問題（FAQ）
 
-**Q：需要 Navicat 帳號或授權嗎？** 不需要。程式啟動即進主介面，無登入 / 啟用 / 試用提示。
+**Q：需要 Navicat 帳號或授權嗎？** 不需要，啟動即進主介面。
 
-**Q：資料存在哪裡？** 見「工作區」；Windows 為 `%APPDATA%\navicat-rs\navicat-rs.json`，資料庫本身由你連線的 SQLite 檔案決定。
+**Q：為何 macOS 二進位檔由 CI 建置？** 由 `.github/workflows/release.yml` 的 `macos-latest` 產出通用二進位檔。
 
-**Q：為何 macOS 二進位在 CI 裡建置？** 本機為 Windows，macOS 通用二進位由 GitHub Actions 的 `macos-latest` 產出（見 `build.yml`）。
-
-**Q：某個非 SQLite 引擎能真正連線嗎？** 目前 SQLite 完全真實、PostgreSQL 為真實網路協定；其餘引擎為連線設定 + 離線示範庫，可依 `src/realdb.rs` 擴充。
+**Q：非 SQLite 引擎能真正連線嗎？** SQLite 完全真實、PostgreSQL 為真實網路協定；其餘為離線示範庫，可依 `crates/navicat-infra-db/src/realdb.rs` 擴充。
 
 ## 問題回報（Issues）
 
-請使用 GitHub Issues：<https://github.com/shuying-code/navicat-rs/issues/new/choose>。提交前請先閱讀 **[使用回報指南](docs/FEEDBACK.md)**。維護者通常每週集中處理一次 issue。
+<https://github.com/shuying-code/navicat-rs/issues/new/choose>（提交前請閱讀 **[使用回饋指南](docs/FEEDBACK.md)**）。維護者通常**每週集中處理一次**。
+
+## 更新摘要
+
+- **7-Crate 並行 Workspace（v0.2.0）**：拆分為 7 個獨立 Crate，編譯並行度更高、DDD 邊界更清晰。
+- **統一發布流程**：單一 `.github/workflows/release.yml`（`Release Build`）自動遞增 `vXX.XX.XX` 標籤並產出三平台產物、`SHA256SUMS.txt` 與 GHCR 映像。
+- **原始碼逐行中文註解**：核心原始碼均補充中文註解。
+- 詳見 [CHANGELOG.md](CHANGELOG.md) 與 [docs/06_十次迭代记录.md](docs/06_十次迭代记录.md)。
+
+## 文件
+
+| 檔案 | 內容 |
+|---|---|
+| [docs/用户操作手册.md](docs/用户操作手册.md) | 簡體中文操作手冊 |
+| [docs/用户操作手册.en.md](docs/用户操作手册.en.md) | English user manual |
+| [docs/04_Rust复刻架构与映射.md](docs/04_Rust复刻架构与映射.md) | 工程結構與模組對映 |
+| [docs/05_验收报告.md](docs/05_验收报告.md) | 驗收報告 |
+| [docs/06_十次迭代记录.md](docs/06_十次迭代记录.md) | 十次迭代記錄 |
+| [docs/FEEDBACK.md](docs/FEEDBACK.md) | 使用回饋指南 |
+| [docs/README.md](docs/README.md) | 文件索引 |
+| [CHANGELOG.md](CHANGELOG.md) | 變更日誌 |
 
 ## 授權
 

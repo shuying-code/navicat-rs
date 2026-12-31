@@ -2,94 +2,76 @@
 
 # navicat-rs
 
-**Кроссплатформенный десктопный клиент управления базами данных одним файлом**, написанный на **Rust + egui/eframe**; UI и рабочий процесс вдохновлены Navicat Premium 18.
-**Все функции полностью открыты и бесплатны: без логина, пробного периода и ограничений лицензии/прав.**
+**Кроссплатформенный однофайловый** настольный клиент управления БД на **Rust + egui/eframe** (интерфейс и сценарии вдохновлены Navicat Premium 18).
+**Все функции бесплатны и открыты: без входа, триала и ограничений лицензии.**
 
 <p>
-  <img alt="CI" src="https://github.com/shuying-code/navicat-rs/actions/workflows/ci.yml/badge.svg">
-  <img alt="build" src="https://github.com/shuying-code/navicat-rs/actions/workflows/build.yml/badge.svg">
-  <img alt="Rust" src="https://img.shields.io/badge/rust-1.75%2B-orange">
+  <img alt="Release Build" src="https://github.com/shuying-code/navicat-rs/actions/workflows/release.yml/badge.svg">
+  <img alt="Rust" src="https://img.shields.io/badge/rust-1.89%2B-orange">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2f6fed">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Release" src="https://img.shields.io/github/v/release/shuying-code/navicat-rs?display_name=tag">
 </p>
 
-> **Локальная** независимая реализация без подключения к облаку, без логина, подписки, пробного периода и телеметрии. **Все функции безусловно доступны каждому.**
+> **Local-first** независимая реализация: без облака, входа, подписок, триала и телеметрии.
 
 ![Добро пожаловать](assets/screenshot-welcome.png)
 
 ---
 
-## Почему «без ограничений»
+## Почему navicat-rs (почему «без ограничений»)
 
-Платные/логин-ограничения Navicat относятся в основном к **облачным / подписочным** функциям (облачная синхронизация, командная работа, облачная автоматизация и т. д.). Этот инструмент реализует только **независимое от облака локальное** управление БД, поэтому не требует аккаунта, оплаты и квот. По замыслу ограничения на логин / подписку / лицензию удалены; все локальные функции доступны безусловно.
+Платные ограничения Navicat в основном касаются **облачных / подписных** функций. Этот инструмент реализует только **локальное** управление БД, поэтому аккаунт, оплата и квоты не требуются.
+
+- **Один файл без WebView**: чистый Rust + `egui/eframe`, встроенный CJK-шрифт.
+- **7-Crate параллельный Workspace**: разделение по 4 слоям DDD.
 
 ---
 
 ## Возможности
 
-- **Таблицы**: постраничный просмотр, фильтрация, встроенное редактирование, добавление/удаление строк, сортировка (клик по заголовку), экспорт.
-- **SQL-запросы**: выполнение нескольких выражений, `Ctrl+Enter`, результаты в нескольких сетках, время / число строк, дерево плана Explain, форматирование SQL, контур SQL / подсказки рефакторинга, история запросов.
-- **Проектирование и моделирование**: дизайнер таблиц (правка столбцов → DDL), ER-диаграмма, конструктор запросов, дизайнер моделей (концептуальная/логическая/физическая · реверс-инжиниринг · сравнение · синхронизация).
-- **Перемещение данных**: передача данных (маппинг столбцов + WHERE), синхронизация данных/структуры, мастер импорта (CSV/JSON/SQL), мастер экспорта (CSV/JSON/SQL/HTML), data pump.
-- **Эксплуатация и доп. возможности**: резервное копирование/восстановление (вкл. in-memory БД `VACUUM INTO`), монитор сервера, профилирование, анализ схемы, генерация данных, маскирование, графики, словарь данных, отчёты.
-- **Объекты и поиск**: управление объектами (индекс/триггер/представление), поиск по базе (поиск значений столбцов по всем таблицам), масштабирование дерева объектов и сворачивание групп.
-- **Прочее**: AI-ассистент, автоматизация / планировщик задач, сниппеты кода, пользователи и права (всё открыто), настройки (мультитемы / масштаб дерева / автокоммит / подтверждение удаления).
-- **Мультитемы**: светлая / тёмная / полночь / лес / песок / графит; текст тела и кнопок остаётся контрастным и читаемым в любой теме.
+Таблицы (пагинация, фильтры, inline-редактирование, сортировка, экспорт), SQL-запросы (Explain, форматирование, история), дизайнер таблиц, ER-диаграмма, конструктор запросов, дизайнер моделей, перенос и синхронизация данных, импорт/экспорт, резервное копирование (`VACUUM INTO`), мониторинг, профилирование, генерация и маскирование данных, графики, отчёты, AI-ассистент, автоматизация, **6 тем**.
+
+## Стек технологий и архитектура
+
+| Слой | Технологии |
+|---|---|
+| GUI | `egui 0.29` / `eframe 0.29` (`glow` + `default_fonts`, без WebView) |
+| Драйверы БД | `rusqlite 0.31` (SQLite `bundled` + `backup`); `postgres 0.19` |
+| Защита паролей | `winapi 0.3` (Windows DPAPI); права `0700`/`0600` на macOS / Linux |
+| Сборка | Rust `1.89+`, `edition = "2021"`, thin-LTO, `strip = true` |
+
+```text
+navicat-app (bin: navicat-rs)
+  ├── navicat-ui-workspace / navicat-ui-tools / navicat-ui-kit
+  ├── navicat-infra-db / navicat-infra-storage
+  └── navicat-domain
+```
 
 ## GUI
 
-- **Чистый Rust + egui/eframe**: один exe, без WebView, запуск двойным щелчком; встроенные CJK-шрифты, без «квадратиков».
-- **Трёхзонный макет**: строка меню / панель инструментов / вкладки / слева подключение и дерево объектов / справа страницы функций / строка состояния.
-- **Дерево объектов**: подключение → таблицы / представления / резервные копии / модели / пользователи; масштабирование (`− 100% ＋`, `Ctrl+колесо`, ползунок в настройках), сворачивание групп.
-- **Мультивкладки**: таблицы, запросы, дизайн, ER, конструктор и страницы инструментов открываются параллельно.
-- **Мультитемы**: переключение через `Вид → Тема` или `Настройки → Тема`, выбор сохраняется.
+Чистый Rust + `egui/eframe`, трёхпанельный интерфейс, масштабируемое дерево объектов, вкладки, 6 контрастных тем.
 
 ## Поддерживаемые платформы
 
 | Платформа | Статус | Примечание |
 |---|---|---|
-| Windows x64 | ✅ собрано/проверено | Рекомендуется MSVC-тулчейн; готовый exe в Releases |
-| macOS (Intel / Apple Silicon) | ✅ сборка CI (universal) | Универсальный бинарник из `build.yml` |
-| Linux (X11 / Wayland) | ✅ сборка CI | Архив x64 из `build.yml` (нужны системные GUI-зависимости) |
+| Windows x64 | ✅ проверено | Рекомендуется MSVC; exe/zip в Releases |
+| macOS (Intel / Apple Silicon) | ✅ сборка CI (universal) | Собирается в `release.yml` |
+| Linux (X11 / Wayland) | ✅ сборка CI | `release.yml` (`ubuntu-22.04`, x64) |
 
 ## Сборка
 
-Требуется Rust 1.75+ (рекомендуется stable).
+Требуется Rust **1.89+** (`edition = "2021"`).
 
 ```bash
-cargo build --release
-```
-
-### Windows (MSVC)
-
-```powershell
-# Требуются Visual Studio Build Tools (C++ и Windows SDK)
-cargo build --release
-```
-
-### macOS
-
-```bash
-xcode-select --install   # может понадобиться при первом запуске
-cargo build --release
-```
-
-### Linux (Debian/Ubuntu)
-
-```bash
-sudo apt-get install -y build-essential pkg-config \
-  libxkbcommon-dev libgtk-3-dev libgl1-mesa-dev \
-  libx11-dev libxi-dev libxrandr-dev libxcursor-dev libxinerama-dev \
-  libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
 cargo build --release
 ```
 
 ## Готовые / кроссплатформенные артефакты
 
-- **Releases**: <https://github.com/shuying-code/navicat-rs/releases> (Windows x64 exe/zip, macOS universal tar.gz, Linux x64 tar.gz; собирается `build.yml`).
-- **Матрица CI**: `.github/workflows/ci.yml` собирает и запускает `--selftest` на `ubuntu-latest / macos-latest / windows-latest`.
-- **Образ контейнера (GHCR)**:
+- **Releases**: <https://github.com/shuying-code/navicat-rs/releases>
+- **Единый workflow**: `.github/workflows/release.yml` (`Release Build`) — ручной запуск и теги `vXX.XX.XX`, сборка Windows / macOS universal / Linux x64, `SHA256SUMS.txt` и GHCR-образ.
 
 ```bash
 docker pull ghcr.io/shuying-code/navicat-rs:latest
@@ -100,63 +82,60 @@ docker run --rm ghcr.io/shuying-code/navicat-rs:latest --selftest
 
 ```bash
 navicat-rs              # запуск GUI
-navicat-rs --selftest   # безголовый самотест (движок SQLite + ключевые функции, 22 проверки)
+navicat-rs --selftest   # самопроверка без GUI (22 теста)
 ```
 
-При первом запуске автоматически создаётся «Демо-база (SQLite)» (4 таблицы + 1 представление + демо-данные). Двойной щелчок по таблице в дереве объектов открывает её; верхняя панель инструментов открывает запрос / дизайн таблицы / ER / конструктор / передачу / импорт / экспорт / резервное копирование / монитор / графики / профилирование / AI и все прочие страницы.
+## Конфигурация
 
-## Рабочая область (локальная конфигурация)
+| Переменная | Описание |
+|---|---|
+| `NAVICAT_RS_THEME` | Тема: `light` / `dark` / `midnight` / `forest` / `sand` / `graphite` |
+| `NAVICAT_RS_DEMO` | `1` — демо-запросы; `all` — все вкладки |
+| `NAVICAT_RS_TAB` | Переключить на вкладку с подстрокой |
 
-Конфигурация и состояние (подключения, история, избранное, тема, настройки) хранятся в пользовательском каталоге конфигурации каждой платформы:
+## Рабочая область и данные
 
-| Платформа | Путь |
+| Платформа | Путь к конфигу |
 |---|---|
 | Windows | `%APPDATA%\navicat-rs\navicat-rs.json` |
 | macOS | `~/Library/Application Support/navicat-rs/navicat-rs.json` |
 | Linux | `$XDG_CONFIG_HOME/navicat-rs/navicat-rs.json` или `~/.config/navicat-rs/navicat-rs.json` |
 
+## API / CLI и бэкенды БД
+
+- **SQLite**: полностью рабочий (`rusqlite` bundled).
+- **PostgreSQL**: реальный сетевой протокол (TLS/SSH явно отклоняются до реализации).
+- **Остальные**: конфигурация + демо-схема (расширяемо по `crates/navicat-infra-db/src/realdb.rs`).
+
+## Структура проекта
+
+**7-Crate параллельный Cargo Workspace**: `crates/navicat-domain`, `crates/navicat-ui-kit`, `crates/navicat-infra-db`, `crates/navicat-infra-storage`, `crates/navicat-ui-workspace`, `crates/navicat-ui-tools`, `crates/navicat-app` (`assets/`, `docs/`, `.github/workflows/release.yml`, `Dockerfile`).
+
 ## Проверка
 
-- `--selftest` охватывает движок и ключевые функции: **22 проверки, все проходят**.
-- CI собирает и запускает самотест на трёх платформах (Windows / macOS / Ubuntu): **всё success**.
-- 6 тем проверены скриншотами на читаемость тела / жирных заголовков / шапок / текста кнопок.
+`--selftest` (22 проверки), `cargo test` (границы безопасности), проверка читаемости 6 тем (`assets/themes.png`).
 
-## Бэкенды баз данных
+## FAQ
 
-| Движок | Статус |
-|---|---|
-| SQLite | **Полностью реальный**: подключение, запросы, CRUD, DDL, скрипты, внешние ключи, PRAGMA (`rusqlite` bundled, кроссплатформенно) |
-| PostgreSQL | **Реальный сетевой протокол**: тест подключения + реальные запросы (чистый Rust `postgres`) |
-| MySQL / MariaDB / Oracle / SQL Server / MongoDB / Redis / Snowflake / Dameng / ODBC | Конфигурация подключения + офлайн демо-schema (UI/рабочий процесс полны; слой драйверов абстрагирован, добавляется по `src/realdb.rs`) |
-
-## Аргументы командной строки
-
-| Аргумент | Описание |
-|---|---|
-| (нет) | Запуск GUI |
-| `--selftest` | Безголовый самотест, печатает `[PASS]/[FAIL]` и возвращает код выхода (0 = всё пройдено) |
-
-## Переменные окружения (необязательно)
-
-| Переменная | Описание |
-|---|---|
-| `NAVICAT_RS_THEME` | Тема при запуске: `light`/`dark`/`midnight`/`forest`/`sand`/`graphite` |
-| `NAVICAT_RS_DEMO` | `1` открывает демо-запросы и таблицы; `all` открывает все страницы функций (для скриншотов/приёмки) |
-| `NAVICAT_RS_TAB` | Вместе с demo переключает на вкладку, в заголовке которой есть эта подстрока |
-
-## Частые вопросы (FAQ)
-
-**В: Нужен аккаунт или лицензия Navicat?** Нет. Приложение сразу открывает главный UI; без логина / активации / пробных подсказок.
-
-**В: Где хранятся данные?** См. «Рабочая область»; Windows — `%APPDATA%\navicat-rs\navicat-rs.json`; сама БД — это ваш подключаемый файл SQLite.
-
-**В: Почему бинарник macOS собирается в CI?** Эта машина — Windows; универсальный бинарник macOS создаётся GitHub Actions `macos-latest` (см. `build.yml`).
-
-**В: Может ли не-SQLite движок реально подключиться?** SQLite полностью реален, PostgreSQL использует реальный сетевой протокол; остальные — конфигурация + офлайн демо-БД, расширяемо по `src/realdb.rs`.
+**Q: Нужен ли аккаунт Navicat?** Нет. **Q: Где собирается macOS-версия?** В `.github/workflows/release.yml` на `macos-latest`.
 
 ## Обратная связь (Issues)
 
-Используйте GitHub Issues: <https://github.com/shuying-code/navicat-rs/issues/new/choose>. Перед отправкой прочитайте **[руководство по обратной связи](docs/FEEDBACK.md)**. Сопровождающие обычно обрабатывают issues раз в неделю.
+<https://github.com/shuying-code/navicat-rs/issues/new/choose> (см. **[руководство](docs/FEEDBACK.md)**). Разбор обычно **раз в неделю**.
+
+## Сводка обновлений
+
+- **7-Crate Workspace (v0.2.0)**, единый **`.github/workflows/release.yml`**, китайские построчные комментарии в коде, усиление безопасности (DPAPI, атомарная запись, защита от инъекций). См. [CHANGELOG.md](CHANGELOG.md).
+
+## Документация
+
+| Файл | Описание |
+|---|---|
+| [docs/用户操作手册.en.md](docs/用户操作手册.en.md) | Руководство (EN) |
+| [docs/用户操作手册.md](docs/用户操作手册.md) | Руководство (ZH) |
+| [docs/FEEDBACK.md](docs/FEEDBACK.md) | Обратная связь |
+| [docs/README.md](docs/README.md) | Индекс документации |
+| [CHANGELOG.md](CHANGELOG.md) | Журнал изменений |
 
 ## Лицензия
 
