@@ -35,9 +35,7 @@ pub fn replace_file(source: &Path, destination: &Path) -> Result<()> {
     {
         use std::os::windows::ffi::OsStrExt;
         use winapi::um::errhandlingapi::GetLastError;
-        use winapi::um::winbase::{
-            MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
-        };
+        use winapi::um::winbase::{MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH};
 
         let wide = |path: &Path| -> Vec<u16> {
             path.as_os_str()
@@ -122,7 +120,10 @@ mod tests {
         std::fs::write(&source, b"new").expect("write source");
         std::fs::write(&target, b"old").expect("write target");
         replace_file(&source, &target).expect("replace target");
-        assert_eq!(std::fs::read_to_string(&target).expect("read target"), "new");
+        assert_eq!(
+            std::fs::read_to_string(&target).expect("read target"),
+            "new"
+        );
         assert!(!source.exists());
         let _ = std::fs::remove_dir_all(dir);
     }

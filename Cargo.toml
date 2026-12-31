@@ -1,6 +1,6 @@
 [package]
 name = "navicat-rs"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.89"
 description = "Navicat-style multi-engine database manager (Rust/egui), all features unlocked, no license gating, cross-platform"

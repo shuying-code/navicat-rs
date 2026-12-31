@@ -64,8 +64,7 @@ fn dpapi_call(input: &[u8], encrypt: bool) -> Result<Vec<u8>> {
     use std::ptr;
     use winapi::shared::minwindef::{DWORD, FALSE};
     use winapi::um::dpapi::{
-        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_PROMPTSTRUCT,
-        CRYPTPROTECT_UI_FORBIDDEN,
+        CryptProtectData, CryptUnprotectData, CRYPTPROTECT_PROMPTSTRUCT, CRYPTPROTECT_UI_FORBIDDEN,
     };
     use winapi::um::errhandlingapi::GetLastError;
     use winapi::um::winbase::LocalFree;
