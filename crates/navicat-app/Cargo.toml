@@ -1,0 +1,27 @@
+[package]
+name = "navicat-rs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Navicat-style multi-engine database manager (Rust/egui), all features unlocked, no license gating, cross-platform"
+license.workspace = true
+readme = "../../README.md"
+repository.workspace = true
+homepage = "https://github.com/shuying-code/navicat-rs"
+keywords = ["database", "sqlite", "postgresql", "egui", "gui"]
+categories = ["database", "gui"]
+
+[[bin]]
+name = "navicat-rs"
+path = "src/main.rs"
+
+[dependencies]
+navicat-domain = { path = "../navicat-domain" }
+navicat-ui-kit = { path = "../navicat-ui-kit" }
+navicat-infra-db = { path = "../navicat-infra-db" }
+navicat-infra-storage = { path = "../navicat-infra-storage" }
+navicat-ui-workspace = { path = "../navicat-ui-workspace" }
+navicat-ui-tools = { path = "../navicat-ui-tools" }
+anyhow.workspace = true
+eframe.workspace = true
+egui.workspace = true

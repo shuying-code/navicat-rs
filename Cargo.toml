@@ -1,39 +1,52 @@
-[package]
-name = "navicat-rs"
+[workspace]
+resolver = "2"
+members = [
+    "crates/navicat-domain",
+    "crates/navicat-ui-kit",
+    "crates/navicat-infra-db",
+    "crates/navicat-infra-storage",
+    "crates/navicat-ui-workspace",
+    "crates/navicat-ui-tools",
+    "crates/navicat-app",
+]
+default-members = ["crates/navicat-app"]
+
+[workspace.package]
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.89"
-description = "Navicat-style multi-engine database manager (Rust/egui), all features unlocked, no license gating, cross-platform"
 license = "MIT"
-readme = "README.md"
 repository = "https://github.com/shuying-code/navicat-rs"
-homepage = "https://github.com/shuying-code/navicat-rs"
-keywords = ["database", "sqlite", "postgresql", "egui", "gui"]
-categories = ["database", "gui"]
 
-[[bin]]
-name = "navicat-rs"
-path = "src/main.rs"
-
-[dependencies]
-eframe = { version = "0.29", default-features = false, features = ["glow", "default_fonts"] }
-egui = "0.29"
-rusqlite = { version = "0.31", features = ["backup", "bundled"] }
+[workspace.dependencies]
+anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 rand = "0.8"
 csv = "1"
-anyhow = "1"
-postgres = { version = "0.19", default-features = false }
 base64 = "0.22"
-
-[target.'cfg(windows)'.dependencies]
+egui = "0.29"
+eframe = { version = "0.29", default-features = false, features = ["glow", "default_fonts"] }
+rusqlite = { version = "0.31", features = ["backup", "bundled"] }
+postgres = { version = "0.19", default-features = false }
 winapi = { version = "0.3", features = ["dpapi", "errhandlingapi", "winbase", "wincrypt"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release-fast]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true
 
 [profile.release]
 opt-level = 2
 lto = "thin"
 strip = true
-

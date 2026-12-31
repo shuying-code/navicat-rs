@@ -1,0 +1,13 @@
+[package]
+name = "navicat-ui-workspace"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+navicat-domain = { path = "../navicat-domain" }
+navicat-ui-kit = { path = "../navicat-ui-kit" }
+egui.workspace = true
+rand.workspace = true

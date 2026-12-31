@@ -1,0 +1,13 @@
+[package]
+name = "navicat-infra-db"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+navicat-domain = { path = "../navicat-domain" }
+anyhow.workspace = true
+postgres.workspace = true
+rusqlite.workspace = true

@@ -1372,22 +1372,85 @@ dependencies = [
 ]
 
 [[package]]
-name = "navicat-rs"
+name = "navicat-domain"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "egui",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "navicat-infra-db"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "navicat-domain",
+ "postgres",
+ "rusqlite",
+]
+
+[[package]]
+name = "navicat-infra-storage"
 version = "0.2.0"
 dependencies = [
  "anyhow",
  "base64",
- "chrono",
- "csv",
- "eframe",
- "egui",
- "postgres",
- "rand 0.8.8",
- "rusqlite",
+ "navicat-domain",
  "serde",
  "serde_json",
- "uuid",
  "winapi",
+]
+
+[[package]]
+name = "navicat-rs"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "eframe",
+ "egui",
+ "navicat-domain",
+ "navicat-infra-db",
+ "navicat-infra-storage",
+ "navicat-ui-kit",
+ "navicat-ui-tools",
+ "navicat-ui-workspace",
+]
+
+[[package]]
+name = "navicat-ui-kit"
+version = "0.2.0"
+dependencies = [
+ "egui",
+ "navicat-domain",
+]
+
+[[package]]
+name = "navicat-ui-tools"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "csv",
+ "egui",
+ "navicat-domain",
+ "navicat-ui-kit",
+ "rand 0.8.8",
+ "serde_json",
+]
+
+[[package]]
+name = "navicat-ui-workspace"
+version = "0.2.0"
+dependencies = [
+ "egui",
+ "navicat-domain",
+ "navicat-ui-kit",
+ "rand 0.8.8",
 ]
 
 [[package]]
