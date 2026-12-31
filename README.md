@@ -60,6 +60,17 @@ Navicat 的付费与登录主要约束**云端 / 订阅**能力（云同步、�
 
 程序基于 `eframe/egui`，三大桌面平台使用同一套源码；配置文件按平台写入各自的标准目录（见「工作区」）。
 
+## 目录结构（DDD 四层架构）
+
+```text
+src/
+├── interfaces/       # 接口层：主题配色 (theme.rs) 与全部图形界面面板 (ui/)
+├── application/      # 应用层：主应用状态、标签页与用例编排 (app.rs)
+├── domain/           # 领域层：数据库连接、表、列、对象等领域模型 (model.rs)
+├── infrastructure/   # 基础设施层：SQLite 引擎 (db.rs)、网络驱动 (realdb.rs)、存储 (store.rs)、凭据保护 (secrets.rs) 与文件工具 (fsutil.rs)
+└── main.rs           # 程序入口与无界面自检 (--selftest)
+```
+
 ## 构建
 
 需要 Rust 1.89+（推荐 stable）。
