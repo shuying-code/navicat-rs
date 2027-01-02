@@ -62,6 +62,33 @@ navicat-app (bin: navicat-rs)
       navicat-domain        (領域模型 / DbEngine trait / SQL 與檔案工具 / WorkspaceState)
 ```
 
+### 為何按 Crate（套件）劃分 —— Cargo Workspace 多 Crate 並行
+
+**為何採用 Cargo Workspace 多 Crate 並行（最通用、ROI 最高）**
+
+Cargo 的平行排程與增量快取粒度是 **Crate**（而非單一 `.rs` 檔案）。單一 Crate 內的前端型別檢查與借用檢查預設為單執行緒，任何一處修改都會強制整個 Crate 重編。改用寬而扁平的 DAG Workspace 後，下游 Crate 只要取得上游產出的 `.rmeta` 中繼資料就能立即**並行**編譯，無需等待 LLVM 程式碼生成完成。搭配 `default-members = ["crates/navicat-app"]`、`[target.'cfg(...)'.dependencies]` 與分級設定檔（`[profile.dev]`：`debug = "line-tables-only"` 且依賴 `opt-level = 2`；`[profile.release-fast]`；`[profile.release]`：`lto = "thin"`），能以最高投資報酬率縮短建置時間。
+
+**為何 `navicat-rs` 拆分為這 7 個 Crate**
+
+解決舊版 509 KB 單體結構將 `rusqlite`（`bundled` C 編譯）、`postgres`、`winapi` DPAPI、179 KB（4,442 行）的 `tools.rs`、數 MB 內嵌字型位元組與高頻修改程式碼混雜，以及 `NavicatApp <-> ui` 循環依賴的問題：
+
+| 層級 / Crate | 隔離的重依賴或解耦邊界 | 直接效益 |
+|---|---|---|
+| `crates/navicat-domain` | 資料模型、`DbEngine` trait、SQL/檔案工具、`WorkspaceState`、`UiDrawCtx`；零 DB/GUI 重依賴 | 打破 `NavicatApp <-> ui` 循環依賴，極速產出 `.rmeta` 解鎖下游並行 |
+| `crates/navicat-ui-kit` | 6 套主題、公共元件、`include_bytes!` 內嵌數 MB `NotoSansSC-Regular.ttf` 字型 | 凍結字型大物件；日常業務/UI 修改不再反覆打包字型至目的檔與增量快取 |
+| `crates/navicat-infra-db` | `rusqlite`（`bundled` SQLite3 C 編譯）、純 Rust `postgres`、無頭 `run_selftest()` | 隔離 C 編譯成本，支援無頭 `cargo test -p navicat-infra-db` 並與 UI 並行編譯 |
+| `crates/navicat-infra-storage` | 原子 JSON 設定儲存、CSV/檔案工具、`[target.'cfg(windows)'.dependencies]` 下的 `winapi` DPAPI | 將 Windows 專屬依賴隔絕於 Linux Docker 與 macOS CI 之外 |
+| `crates/navicat-ui-workspace` | 物件樹、資料網格、SQL 編輯器、表設計器、ER 圖、查詢建構器（純 `egui`） | 與資料庫驅動及工具頁解耦，修改影響範圍清晰收斂 |
+| `crates/navicat-ui-tools` | 由舊版 179 KB / 4,442 行 `tools.rs` 拆分為 4 個子模組：資料搬移、治理、分析、維運/AI（純 `egui`） | 消除單檔編譯熱點，與 `navicat-ui-workspace` 及基礎設施層並行編譯 |
+| `crates/navicat-app`（package / bin：`navicat-rs`） | 薄組合根、`--selftest` 入口、`eframe::App` 殼體 | 保持 `Dockerfile`（`--selftest`）與 CI 零改動相容 |
+
+**增量與跨平台建置效益**
+
+- **局部增量重編**：修改 `navicat-ui-workspace` 或 `navicat-ui-tools` 不會觸發 `rusqlite`（C 編譯）、`postgres` 或 `NotoSansSC-Regular.ttf` 重編。
+- **寬 DAG 並行展開**：`navicat-domain` 產出 `.rmeta` 後，`navicat-infra-db`、`navicat-infra-storage`、`navicat-ui-kit`、`navicat-ui-workspace`、`navicat-ui-tools` 可同步編譯。
+- **乾淨的跨平台依賴圖**：`winapi` DPAPI 僅在 `cfg(windows)` 生效，Linux Docker 與 macOS CI 更精簡；`default-members` 維持預設建置體驗。
+- **分級 Profile 最佳化**：開發時依賴啟用 `opt-level = 2` 搭配 `debug = "line-tables-only"`；`[profile.release-fast]` 用於快速驗證，`[profile.release]` 使用 `thin LTO`。
+
 ## 圖形介面（GUI）
 
 - **純 Rust + egui/eframe**：單檔 exe，無需 WebView，雙擊即用；內嵌中文字型，無缺字方框。

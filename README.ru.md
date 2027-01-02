@@ -48,6 +48,33 @@ navicat-app (bin: navicat-rs)
   └── navicat-domain
 ```
 
+### Зачем делить на Crate — параллельная сборка Cargo Workspace
+
+**Почему параллельный Cargo Workspace (самый частый и выгодный подход)**
+
+Единицей параллелизма и инкрементального кэша в Cargo является **Crate** (а не отдельный `.rs`-файл). Внутри одного Crate проверка типов и заимствований выполняется в одном потоке, и любая правка пересобирает весь Crate целиком. В широком плоском DAG Workspace зависимые Crate начинают компилироваться **параллельно**, как только готовы `.rmeta`-метаданные (не дожидаясь кодогенерации LLVM). В сочетании с `default-members = ["crates/navicat-app"]`, `[target.'cfg(...)'.dependencies]` и многоуровневыми профилями (`[profile.dev]`: `debug = "line-tables-only"` и `opt-level = 2` для зависимостей; `[profile.release-fast]`; `[profile.release]`: `lto = "thin"`) это даёт максимальную отдачу при минимальной сложности.
+
+**Почему `navicat-rs` разделён именно на эти 7 Crate**
+
+Архитектура заменяет прежний монолит на 509 КБ, где смешивались C-сборка `rusqlite` (`bundled`), `postgres`, `winapi` DPAPI, `tools.rs` на 179 КБ (4 442 строки), многомегабайтный встроенный шрифт и циклическая зависимость `NavicatApp <-> ui`:
+
+| Слой / Crate | Изолированные тяжёлые зависимости / граница | Прямая выгода |
+|---|---|---|
+| `crates/navicat-domain` | Модели, trait `DbEngine`, SQL/файловые хелперы, `WorkspaceState`, `UiDrawCtx` (без тяжёлых DB/GUI-зависимостей) | Разрывает цикл `NavicatApp <-> ui` и быстро выдаёт `.rmeta` для параллельной сборки |
+| `crates/navicat-ui-kit` | 6 тем, общие виджеты, `include_bytes!` со шрифтом `NotoSansSC-Regular.ttf` (несколько МБ) | Замораживает бинарный блоб шрифта: правки UI/логики больше не перепаковывают его в объектные файлы и кэш |
+| `crates/navicat-infra-db` | `rusqlite` (`bundled` C-сборка SQLite3), чистый Rust `postgres`, headless `run_selftest()` | Изолирует C-сборку; позволяет запускать `cargo test -p navicat-infra-db` без GUI и параллельно с UI |
+| `crates/navicat-infra-storage` | Атомарное JSON-хранилище, CSV/файловые утилиты, `winapi` DPAPI под `[target.'cfg(windows)'.dependencies]` | Ограничивает Windows-зависимость, облегчая Linux Docker и macOS CI |
+| `crates/navicat-ui-workspace` | Дерево объектов, сетка данных, SQL-редактор, дизайнер таблиц, ER-диаграмма, конструктор запросов (чистый `egui`) | Правки изолированы от драйверов БД и инструментов |
+| `crates/navicat-ui-tools` | Разбит из старого `tools.rs` (179 КБ / 4 442 строки) на 4 модуля: потоки данных, управление, аналитика, ops/AI (чистый `egui`) | Убирает однофайловое узкое место и собирается параллельно с `navicat-ui-workspace` |
+| `crates/navicat-app` (package & bin: `navicat-rs`) | Тонкий composition root, точка входа `--selftest`, оболочка `eframe::App` | Сохраняет совместимость с `Dockerfile` (`--selftest`) и CI без изменений |
+
+**Преимущества инкрементальной и кроссплатформенной сборки**
+
+- **Точечные пересборки**: изменения в `navicat-ui-workspace` или `navicat-ui-tools` не перекомпилируют C-код `rusqlite`, `postgres` и `NotoSansSC-Regular.ttf`.
+- **Широкий DAG**: после появления `.rmeta` у `navicat-domain` пять промежуточных Crate собираются параллельно.
+- **Чистый кроссплатформенный граф**: `winapi` DPAPI подключается только на `cfg(windows)`, а `default-members` сохраняет привычный `cargo build`.
+- **Профили по задачам**: в dev — `debug = "line-tables-only"` и `opt-level = 2` для зависимостей; быстрые проверки — `[profile.release-fast]`; релиз — `[profile.release]` с `thin LTO`.
+
 ## GUI
 
 Чистый Rust + `egui/eframe`, трёхпанельный интерфейс, масштабируемое дерево объектов, вкладки, 6 контрастных тем.

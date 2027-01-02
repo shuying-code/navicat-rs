@@ -72,6 +72,33 @@ navicat-app (bin: navicat-rs — 组合根、窗口壳体、HostServices 装配)
       navicat-domain       (领域模型 / 数据库引擎 trait / 文件与 SQL 工具 / WorkspaceState)
 ```
 
+### 为什么按 Crate（包）划分 —— Cargo Workspace 多 Crate 并行
+
+**为什么采用 Cargo Workspace 多 Crate 并行（最通用、ROI 最高）**
+
+Cargo 的并发调度与增量缓存粒度是 **Crate**（而非单个 `.rs` 文件）。在单 Crate 结构下，前端类型检查与借用检查默认单线程运行，哪怕只改一行代码也会触发整个 Crate 重编译。改为宽而扁平的 DAG Workspace 后，下游 Crate 只要拿到上游产出的 `.rmeta` 元数据即可立刻**并行**编译，无需等待 LLVM 代码生成完成。配合 `default-members = ["crates/navicat-app"]`、平台条件依赖 `[target.'cfg(...)'.dependencies]` 与分级构建配置（`[profile.dev]`：`debug = "line-tables-only"` 且依赖 `opt-level = 2`；`[profile.release-fast]`；`[profile.release]`：`lto = "thin"`），能以最小改动换取最显著的编译与迭代收益。
+
+**为什么 `navicat-rs` 拆分为这 7 个 Crate**
+
+旧版为 509 KB 单体结构，把 `rusqlite`（`bundled` C 编译）、`postgres`、`winapi` DPAPI、179 KB（4,442 行）的 `tools.rs`、数 MB 的内嵌字体字节与高频修改代码混在一起，且存在 `NavicatApp <-> ui` 循环依赖。拆分边界如下：
+
+| 层级 / Crate | 隔离的重依赖或解耦边界 | 直接收益 |
+|---|---|---|
+| `crates/navicat-domain` | 数据模型、`DbEngine` trait、SQL/文件工具、`WorkspaceState`、`UiDrawCtx`；零 DB/GUI 重依赖 | 打破 `NavicatApp <-> ui` 循环依赖，极速产出 `.rmeta` 解锁下游并行 |
+| `crates/navicat-ui-kit` | 6 套主题、公共组件、`include_bytes!` 内嵌数 MB `NotoSansSC-Regular.ttf` 字体 | 冻结字体大对象；日常业务/UI 改动不再反复将字体打包进目标文件与增量缓存 |
+| `crates/navicat-infra-db` | `rusqlite`（`bundled` SQLite3 C 编译）、纯 Rust `postgres`、无头 `run_selftest()` | 隔离 C 编译开销，支持无 GUI 的 `cargo test -p navicat-infra-db` 并与 UI 并行编译 |
+| `crates/navicat-infra-storage` | 原子 JSON 配置存储、CSV/文件工具、`[target.'cfg(windows)'.dependencies]` 下的 `winapi` DPAPI | 平台专属依赖严格限定在 Windows，Linux Docker / macOS CI 免受无关依赖拖累 |
+| `crates/navicat-ui-workspace` | 对象树、数据网格、SQL 编辑器、表设计器、ER 图、查询构建器（纯 `egui`） | 仅依赖轻量契约与 UI 基础库，改动与工具集/驱动层互不牵连 |
+| `crates/navicat-ui-tools` | 由旧版 179 KB / 4,442 行 `tools.rs` 拆分为 4 个子模块：数据搬运、治理、分析、运维/AI（纯 `egui`） | 消除单文件编译热点，与 `navicat-ui-workspace` 及基础设施层并行编译 |
+| `crates/navicat-app`（package / bin：`navicat-rs`） | 薄组合根、`--selftest` 入口、`eframe::App` 壳体 | 收敛装配逻辑，保持 `Dockerfile`（`--selftest`）与 CI 零改动兼容 |
+
+**增量与跨平台构建收益**
+
+- **改动局部重编译**：修改 `navicat-ui-workspace` 或 `navicat-ui-tools` 中任一界面，不会触发 `rusqlite`（C 源码）、`postgres` 或 `NotoSansSC-Regular.ttf` 大字体的重新编译与缓存失效。
+- **宽 DAG 并行调度**：`navicat-domain` 产出 `.rmeta` 后，`navicat-infra-db`、`navicat-infra-storage`、`navicat-ui-kit`、`navicat-ui-workspace` 与 `navicat-ui-tools` 可同步推进编译。
+- **更干净的跨平台依赖图**：`winapi` DPAPI 仅在 `cfg(windows)` 下解析，Linux Docker 容器与 macOS universal CI 构建路径更轻更稳；`default-members` 保持 `cargo build` / `cargo run` 开箱即用。
+- **分层 Profile 提效**：开发态依赖保持 `opt-level = 2` 且仅输出 `line-tables-only` 调试信息以兼顾运行流畅与链接速度；`[profile.release-fast]` 服务快速验证，最终发布使用 `[profile.release]` + `thin LTO`。
+
 ## 图形界面（GUI）
 
 - **纯 Rust + egui/eframe**：单文件 exe，无需 WebView，双击即用；内嵌中文字体，无缺字方框。

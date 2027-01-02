@@ -48,6 +48,33 @@ navicat-app (bin: navicat-rs)
   └── navicat-domain
 ```
 
+### Warum nach Crates aufteilen — Cargo Workspace Multi-Crate-Parallelität
+
+**Warum Cargo Workspace Multi-Crate-Parallelität (gängigster Ansatz, höchster ROI)**
+
+Cargos Parallelisierungs- und Inkrementalkache-Einheit ist das **Crate** (nicht einzelne `.rs`-Dateien). Innerhalb eines einzelnen Crates laufen Typ- und Borrow-Check single-threaded, sodass eine kleine Änderung das gesamte Crate neu baut. In einem breiten, flachen DAG-Workspace kompilieren nachgelagerte Crates **parallel**, sobald Upstream-`.rmeta`-Metadaten vorliegen (ohne auf LLVM-Codegen zu warten). Zusammen mit `default-members = ["crates/navicat-app"]`, `[target.'cfg(...)'.dependencies]` und abgestuften Profilen (`[profile.dev]` mit `debug = "line-tables-only"` und `opt-level = 2` für Dependencies, `[profile.release-fast]`, `[profile.release]` mit `lto = "thin"`) erzielt das den größten Build-Zeit-Gewinn.
+
+**Warum `navicat-rs` in genau diese 7 Crates aufgeteilt ist**
+
+Das löst den alten 509-KB-Monolithen ab, der `rusqlite` (`bundled` C-Build), `postgres`, `winapi` DPAPI, die 179 KB (4.442 Zeilen) große `tools.rs`, mehrere MB eingebettete Schriftbytes und den Zyklus `NavicatApp <-> ui` vermischte:
+
+| Schicht / Crate | Isolierte schwere Deps / Grenze | Direkter Nutzen |
+|---|---|---|
+| `crates/navicat-domain` | Datenmodelle, `DbEngine`-Trait, SQL-/Datei-Helfer, `WorkspaceState`, `UiDrawCtx` (keine schweren DB/GUI-Deps) | Bricht den `NavicatApp <-> ui`-Zyklus und liefert schnell `.rmeta` für parallele Builds |
+| `crates/navicat-ui-kit` | 6 Themes, gemeinsame Widgets, `include_bytes!` für die mehrere MB große `NotoSansSC-Regular.ttf` | Friert den Font-Blob ein: normale UI-/Logik-Änderungen bündeln ihn nicht neu in Objektdateien oder Caches |
+| `crates/navicat-infra-db` | `rusqlite` (`bundled` SQLite3 C-Build), reines Rust-`postgres`, Headless-`run_selftest()` | Isoliert den C-Build und erlaubt `cargo test -p navicat-infra-db` ohne GUI parallel zur UI |
+| `crates/navicat-infra-storage` | Atomarer JSON-Store, CSV-/Datei-Helfer, `winapi` DPAPI unter `[target.'cfg(windows)'.dependencies]` | Hält Windows-spezifische Deps aus Linux-Docker- und macOS-CI-Builds heraus |
+| `crates/navicat-ui-workspace` | Objektbaum, Data-Grid, SQL-Editor, Tabellendesigner, ER-Diagramm, Query-Builder (reines `egui`) | Von Treibern und Tools entkoppelt; Änderungen bleiben lokal begrenzt |
+| `crates/navicat-ui-tools` | Aus der alten 179-KB-/4.442-Zeilen-`tools.rs` in 4 Module zerlegt: Datenfluss, Governance, Analytics, Ops/AI (reines `egui`) | Beseitigt den Single-File-Hotspot und kompiliert parallel |
+| `crates/navicat-app` (Package & Bin: `navicat-rs`) | Dünner Composition Root, `--selftest`-Einstieg, `eframe::App`-Shell | Hält `Dockerfile` (`--selftest`) und CI ohne Änderungen kompatibel |
+
+**Inkrementelle & plattformübergreifende Build-Vorteile**
+
+- **Begrenzte Rebuilds**: Änderungen in `navicat-ui-workspace` oder `navicat-ui-tools` kompilieren weder `rusqlite`-C-Quellen noch `postgres` oder `NotoSansSC-Regular.ttf` neu.
+- **Breites DAG-Fan-out**: Nach dem `.rmeta` von `navicat-domain` laufen alle 5 mittleren Crates parallel.
+- **Sauberer Plattform-Graph**: `winapi` DPAPI wird nur unter `cfg(windows)` aufgelöst; `default-members` hält `cargo build` komfortabel.
+- **Abgestufte Profile**: `debug = "line-tables-only"` plus `opt-level = 2`-Deps in Dev, `[profile.release-fast]` für schnelle Checks und `thin LTO` in `[profile.release]`.
+
 ## GUI
 
 Reines Rust + `egui/eframe`, Drei-Zonen-Layout, zoombarer Objektbaum, Multi-Tab und 6 kontrastreiche Themes.

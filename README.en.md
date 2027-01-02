@@ -74,6 +74,33 @@ navicat-app (bin: navicat-rs — composition root, window shell, HostServices)
       navicat-domain       (domain model / DbEngine trait / SQL & file helpers / WorkspaceState)
 ```
 
+### Why Split by Crate — Cargo Workspace Multi-Crate Parallelism
+
+**Why Cargo Workspace multi-crate parallelism (most common, highest ROI)**
+
+Cargo's concurrency and incremental cache unit is the **Crate** (not individual `.rs` files). Inside a single crate, front-end type-checking and borrow-checking run single-threaded, so a one-line edit forces recompiling the entire crate. With a wide, flat DAG workspace, downstream crates compile in parallel as soon as upstream `.rmeta` metadata is emitted (without waiting for LLVM codegen). Combined with `default-members = ["crates/navicat-app"]`, `[target.'cfg(...)'.dependencies]`, and tiered profiles (`[profile.dev]` with `debug = "line-tables-only"` and `opt-level = 2` dependencies, `[profile.release-fast]`, and `[profile.release]` with `lto = "thin"`), this delivers the biggest build-time win with minimal churn.
+
+**Why `navicat-rs` is split into these exact 7 crates**
+
+This replaces a legacy 509 KB monolith that mixed `rusqlite` (`bundled` C build), `postgres`, `winapi` DPAPI, the 179 KB (4,442-line) `tools.rs`, multi-MB embedded font bytes in a frequently edited file, and a `NavicatApp <-> ui` circular dependency:
+
+| Layer / Crate | Isolated heavy deps or decoupling boundary | Direct benefit |
+|---|---|---|
+| `crates/navicat-domain` | Data models, `DbEngine` trait, SQL/file helpers, `WorkspaceState`, `UiDrawCtx`; zero DB/GUI heavy deps | Breaks the `NavicatApp <-> ui` cycle and emits `.rmeta` fast to unlock downstream parallelism |
+| `crates/navicat-ui-kit` | 6 themes, shared widgets, `include_bytes!` embedding the multi-MB `NotoSansSC-Regular.ttf` font | Freezes the large font blob so routine business/UI edits never re-bundle it into object files or incremental caches |
+| `crates/navicat-infra-db` | `rusqlite` (`bundled` SQLite3 C build), pure-Rust `postgres`, headless `run_selftest()` | Isolates the C build; enables headless `cargo test -p navicat-infra-db` in parallel with UI crates |
+| `crates/navicat-infra-storage` | Atomic JSON config store, CSV/file helpers, `winapi` DPAPI under `[target.'cfg(windows)'.dependencies]` | Keeps Windows-only deps out of Linux Docker and macOS CI dependency graphs |
+| `crates/navicat-ui-workspace` | Object tree, data grid, SQL query editor, table designer, ER diagram, query builder (pure `egui`) | Pure UI crate decoupled from DB drivers and tools; edits stay tightly scoped |
+| `crates/navicat-ui-tools` | Split from the legacy 179 KB / 4,442-line `tools.rs` into 4 modules: data flow, governance, analytics, ops/AI (pure `egui`) | Eliminates the single-file hotspot and compiles in parallel with `navicat-ui-workspace` and infra crates |
+| `crates/navicat-app` (package & bin: `navicat-rs`) | Thin composition root, `--selftest` entry, `eframe::App` shell | Keeps `Dockerfile` (`--selftest`) and CI zero-change compatible |
+
+**Incremental & cross-platform build wins**
+
+- **Scoped rebuilds**: editing `navicat-ui-workspace` or `navicat-ui-tools` never recompiles `rusqlite`'s C sources, `postgres`, or re-embeds `NotoSansSC-Regular.ttf`.
+- **Wide DAG fan-out**: once `navicat-domain` emits `.rmeta`, `navicat-infra-db`, `navicat-infra-storage`, `navicat-ui-kit`, `navicat-ui-workspace`, and `navicat-ui-tools` compile in parallel.
+- **Cleaner cross-platform builds**: `winapi` DPAPI only resolves on `cfg(windows)` for slimmer Linux Docker and macOS CI builds, while `default-members` keeps `cargo build` / `cargo run` effortless.
+- **Tiered profiles**: fast debug links (`debug = "line-tables-only"`) with responsive `opt-level = 2` deps in dev, `[profile.release-fast]` for quick checks, and `thin LTO` in `[profile.release]`.
+
 ## GUI
 
 - **Pure Rust + egui/eframe**: single-file exe, no WebView, double-click to run; embedded CJK fonts, no missing-glyph boxes.

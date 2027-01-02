@@ -60,6 +60,33 @@ navicat-app (bin: navicat-rs)
       navicat-domain        (ドメインモデル / DbEngine trait / SQL・FS / WorkspaceState)
 ```
 
+### なぜ Crate ごとに分割するのか —— Cargo Workspace マルチ Crate 並列ビルド
+
+**Cargo Workspace マルチ Crate 並列を採用する理由（最も一般的・高 ROI）**
+
+Cargo の並列実行とインクリメンタルキャッシュの単位は **Crate** です（個々の `.rs` ファイルではありません）。単一 Crate 内ではフロントエンドの型検査や借用検査がシングルスレッドで走り、1 行の変更でも Crate 全体の再コンパイルが発生します。広くフラットな DAG の Workspace に分割すると、上流が `.rmeta` メタデータを出力した瞬間に下流 Crate が LLVM コード生成を待たず**並列**コンパイルを開始できます。`default-members = ["crates/navicat-app"]`、`[target.'cfg(...)'.dependencies]`、階層化プロファイル（`[profile.dev]` の `debug = "line-tables-only"` と依存の `opt-level = 2`、`[profile.release-fast]`、`[profile.release]` の `lto = "thin"`）と組み合わせることで最大のビルド効率を得られます。
+
+**`navicat-rs` がこの 7 つの Crate に分割されている理由**
+
+旧版の 509 KB モノリスでは、`rusqlite`（`bundled` C ビルド）、`postgres`、`winapi` DPAPI、179 KB（4,442 行）の `tools.rs`、数 MB の埋め込みフォントが頻繁に編集されるコードに混在し、`NavicatApp <-> ui` の循環依存もありました。
+
+| レイヤー / Crate | 分離した重い依存 / 境界 | 直接的な利点 |
+|---|---|---|
+| `crates/navicat-domain` | データモデル、`DbEngine` trait、SQL/FS ヘルパー、`WorkspaceState`、`UiDrawCtx`（DB/GUI 重依存ゼロ） | `NavicatApp <-> ui` の循環依存を解消し、高速に `.rmeta` を出力して下流の並列化を解放 |
+| `crates/navicat-ui-kit` | 6 テーマ、共通ウィジェット、`include_bytes!` による数 MB の `NotoSansSC-Regular.ttf` 埋め込み | 大容量フォントを固定化し、通常の業務/UI 変更で再バンドル・キャッシュ無効化させない |
+| `crates/navicat-infra-db` | `rusqlite`（`bundled` SQLite3 C ビルド）、純 Rust `postgres`、ヘッドレス `run_selftest()` | C ビルドを隔離し、GUI なしの `cargo test -p navicat-infra-db` と UI の並列ビルドを実現 |
+| `crates/navicat-infra-storage` | 原子的 JSON 設定保存、CSV/FS ヘルパー、`[target.'cfg(windows)'.dependencies]` 下の `winapi` DPAPI | Windows 専用依存を隔離し、Linux Docker / macOS CI を軽量化 |
+| `crates/navicat-ui-workspace` | ツリー、グリッド、SQL エディタ、テーブルデザイナ、ER 図、クエリビルダ（純 `egui`） | DB ドライバやツール群と疎結合にし、変更影響範囲を限定 |
+| `crates/navicat-ui-tools` | 旧 179 KB / 4,442 行の `tools.rs` を 4 モジュール（データ移行・ガバナンス・分析・運用/AI）に分割（純 `egui`） | 単一ファイルのホットスポットを解消し、`navicat-ui-workspace` 等と並列ビルド |
+| `crates/navicat-app`（package / bin: `navicat-rs`） | 薄いコンポジションルート、`--selftest` 入口、`eframe::App` シェル | `Dockerfile`（`--selftest`）および CI とのゼロ変更互換を維持 |
+
+**インクリメンタル & クロスプラットフォームの利点**
+
+- **局所的な再ビルド**：`navicat-ui-workspace` や `navicat-ui-tools` の編集で `rusqlite`（C ソース）や `postgres`、`NotoSansSC-Regular.ttf` を再ビルドしません。
+- **広い DAG 並列化**：`navicat-domain` の `.rmeta` 出力後、`navicat-infra-db`、`navicat-infra-storage`、`navicat-ui-kit`、`navicat-ui-workspace`、`navicat-ui-tools` が同時に進行します。
+- **クリーンなクロスプラットフォーム依存関係**：`winapi` DPAPI は `cfg(windows)` のみで解決され、Linux Docker / macOS CI が安定します。`default-members` により普段の `cargo build` もそのまま使えます。
+- **階層化プロファイル**：開発時は `debug = "line-tables-only"` と依存 `opt-level = 2`、迅速な確認に `[profile.release-fast]`、最終リリースに `[profile.release]` + `thin LTO` を適用します。
+
 ## GUI
 
 - **純 Rust + egui/eframe**：WebView 不要、CJK フォント内蔵。
