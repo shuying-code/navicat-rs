@@ -44,6 +44,23 @@
 
 ---
 
+<details>
+  <summary><kbd>📑 目录导航 / Table of Contents</kbd></summary>
+  <ul>
+  <li><a href="#-核心亮点">核心亮点</a></li>
+  <li><a href="#-界面预览">界面预览</a></li>
+  <li><a href="#-架构设计">架构设计</a></li>
+  <li><a href="#-快速开始">快速开始</a></li>
+  <li><a href="#-功能与边界">功能与边界</a></li>
+  <li><a href="#-安全与配置">安全与配置</a></li>
+  <li><a href="#-常见问题">FAQ</a></li>
+  <li><a href="#-参与贡献与反馈">反馈</a></li>
+  <li><a href="#contributors-trends">贡献者与趋势</a></li>
+  </ul>
+</details>
+
+---
+
 > [!TIP]
 > **本地优先 · 全部功能免费开放**  
 > 本项目为独立实现，不连接任何云端、不含登录、订阅、试用、遥测。**所有本地数据库管理功能对任何人无条件可用。**
@@ -210,7 +227,7 @@ cargo build --release
 ## 📖 功能与边界
 
 - **数据表**：分页浏览（10–5000 行/页，默认 200）、过滤、内联编辑、增删行、点击表头排序、全量导出。
-- **SQL 查询**：多语句执行、`Ctrl+Enter`、多结果网格（每批 200 行、最多 5000 行）、Explain 计划树、SQL 美化、大纲/重构建议与查询历史。
+- **SQL 查询**：多语句执行、<kbd>Ctrl</kbd>+<kbd>Enter</kbd>、多结果网格（每批 200 行、最多 5000 行）、Explain 计划树、SQL 美化、大纲/重构建议与查询历史。
 - **设计与建模**：表结构设计器（列编辑 → DDL）、ER 图、查询构建器、模型设计器（概念/逻辑/物理 · 反向工程 · 对比 · 同步）。
 - **数据搬运**：数据传输（列映射 + WHERE）、数据/结构同步、导入向导（CSV/JSON/SQL）、导出向导（CSV/JSON/SQL/HTML）、数据泵。
 - **运维与增强**：备份/还原（含内存库 `VACUUM INTO`）、服务器监控、数据剖析、模式分析、数据生成、数据脱敏、图表、数据字典、报表、对象管理、跨全表列值搜索、AI 助手、自动化/计划任务、代码片段。
@@ -304,6 +321,30 @@ cargo build --release
 欢迎前往 [GitHub Issues](https://github.com/shuying-code/navicat-rs/issues/new/choose) 反馈问题（维护者通常每周集中处理一次），提交前请先阅读 [使用反馈指南](docs/FEEDBACK.md)。
 
 - 📜 [更新日志](CHANGELOG.md) · 🤝 [贡献指南](CONTRIBUTING.md) · 🔐 [安全政策](SECURITY.md) · ⚖️ [行为准则](CODE_OF_CONDUCT.md) · 📄 [MIT License](LICENSE)
+
+---
+
+<a id="contributors-trends"></a>
+
+## 👥 贡献者与趋势
+
+<a href="https://github.com/shuying-code/navicat-rs/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=shuying-code/navicat-rs" alt="Contributors" />
+</a>
+
+<br /><br />
+
+<details>
+  <summary><kbd>📈 Star History</kbd></summary>
+  <br />
+  <a href="https://star-history.com/#shuying-code/navicat-rs&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date" width="100%" />
+    </picture>
+  </a>
+</details>
 
 <div align="center">
   <br />
