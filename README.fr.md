@@ -44,6 +44,23 @@
 
 ---
 
+<details>
+  <summary><kbd>📑 Sommaire</kbd></summary>
+  <ul>
+  <li><a href="#highlights">Points forts</a></li>
+  <li><a href="#preview">Aperçu</a></li>
+  <li><a href="#architecture">Architecture</a></li>
+  <li><a href="#quick-start">Démarrage rapide</a></li>
+  <li><a href="#features">Fonctions et limites</a></li>
+  <li><a href="#config">Sécurité et config</a></li>
+  <li><a href="#faq">FAQ</a></li>
+  <li><a href="#community">Retours</a></li>
+  <li><a href="#contributors-trends">Contributeurs et tendances</a></li>
+  </ul>
+</details>
+
+---
+
 > [!TIP]
 > **Local-First · Toutes les fonctions gratuites et ouvertes**  
 > Ce projet est une implémentation indépendante sans connexion cloud, sans compte, sans abonnement, sans période d'essai ni télémétrie. **Toutes les fonctionnalités locales de gestion de bases de données sont accessibles à tous sans condition.**
@@ -222,7 +239,7 @@ cargo build --release
 ## 📖 Fonctions et limites
 
 - **Tables de données** : pagination (10–5000 lignes/page, défaut 200), filtrage, édition en ligne, ajout/suppression de lignes, tri par clic sur en-tête et export complet.
-- **Requêtes SQL** : exécution multi-instructions, `Ctrl+Enter`, grilles de résultats multiples (200 lignes/lot, max 5000), arbre de plan Explain, formatage SQL, plan/suggestions de refactoring et historique.
+- **Requêtes SQL** : exécution multi-instructions, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, grilles de résultats multiples (200 lignes/lot, max 5000), arbre de plan Explain, formatage SQL, plan/suggestions de refactoring et historique.
 - **Conception et modélisation** : concepteur de tables (édition de colonnes → DDL), diagrammes ER, générateur de requêtes, concepteur de modèles (conceptuel/logique/physique · rétro-ingénierie · diff · synchro).
 - **Transfert de données** : transfert (mappage de colonnes + WHERE), synchro données/structure, assistant d'import (CSV/JSON/SQL), assistant d'export (CSV/JSON/SQL/HTML) et pompe de données.
 - **Opérations et bonus** : sauvegarde/restauration (y compris `VACUUM INTO` en mémoire), moniteur serveur, profilage, analyse de schéma, générateur de données, masquage, graphiques, dictionnaire de données, rapports, gestion d'objets, recherche globale dans les colonnes, assistant IA, automatisation/tâches planifiées et extraits de code.
@@ -324,6 +341,30 @@ Corrigé : sur tous les thèmes, le texte, les titres gras, les en-têtes et les
 Signalez vos bugs ou idées sur [GitHub Issues](https://github.com/shuying-code/navicat-rs/issues/new/choose) (traitement généralement hebdomadaire). Merci de lire le [guide de retours](docs/FEEDBACK.md) avant de publier.
 
 - 📜 [Journal](CHANGELOG.md) · 🤝 [Contribuer](CONTRIBUTING.md) · 🔐 [Sécurité](SECURITY.md) · ⚖️ [Code de conduite](CODE_OF_CONDUCT.md) · 📄 [MIT License](LICENSE)
+
+---
+
+<a id="contributors-trends"></a>
+
+## 👥 Contributeurs et tendances
+
+<a href="https://github.com/shuying-code/navicat-rs/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=shuying-code/navicat-rs" alt="Contributors" />
+</a>
+
+<br /><br />
+
+<details>
+  <summary><kbd>📈 Star History</kbd></summary>
+  <br />
+  <a href="https://star-history.com/#shuying-code/navicat-rs&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date" width="100%" />
+    </picture>
+  </a>
+</details>
 
 <div align="center">
   <br />

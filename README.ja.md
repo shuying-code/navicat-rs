@@ -44,6 +44,23 @@
 
 ---
 
+<details>
+  <summary><kbd>📑 目次</kbd></summary>
+  <ul>
+  <li><a href="#highlights">主な特徴</a></li>
+  <li><a href="#preview">プレビュー</a></li>
+  <li><a href="#architecture">アーキテクチャ</a></li>
+  <li><a href="#quick-start">クイックスタート</a></li>
+  <li><a href="#features">機能と範囲</a></li>
+  <li><a href="#config">セキュリティと設定</a></li>
+  <li><a href="#faq">FAQ</a></li>
+  <li><a href="#community">フィードバック</a></li>
+  <li><a href="#contributors-trends">コントリビューターとトレンド</a></li>
+  </ul>
+</details>
+
+---
+
 > [!TIP]
 > **ローカルファースト · 全機能を無料公開**  
 > 本プロジェクトは独立した実装であり、クラウド接続、ログイン、サブスクリプション、試用期間、テレメトリを一切含みません。**すべてのローカルデータベース管理機能を誰でも無条件に利用できます。**
@@ -222,7 +239,7 @@ cargo build --release
 ## 📖 機能と範囲
 
 - **データテーブル**：ページング閲覧（10–5000 行/ページ、既定 200）、フィルタ、インライン編集、行の追加・削除、ヘッダークリックでのソート、全件エクスポート。
-- **SQL クエリ**：複数ステートメント実行、`Ctrl+Enter`、複数結果グリッド（1 バッチ 200 行、最大 5000 行）、Explain 実行計画ツリー、SQL 整形、アウトライン/リファクタ提案、クエリ履歴。
+- **SQL クエリ**：複数ステートメント実行、<kbd>Ctrl</kbd>+<kbd>Enter</kbd>、複数結果グリッド（1 バッチ 200 行、最大 5000 行）、Explain 実行計画ツリー、SQL 整形、アウトライン/リファクタ提案、クエリ履歴。
 - **設計とモデリング**：テーブル構造設計（カラム編集 → DDL）、ER 図、クエリビルダー、モデルデザイナー（概念/論理/物理 · リバースエンジニアリング · 比較 · 同期）。
 - **データ移行**：データ転送（カラムマッピング + WHERE）、データ/構造同期、インポートウィザード（CSV/JSON/SQL）、エクスポートウィザード（CSV/JSON/SQL/HTML）、データポンプ。
 - **運用・拡張**：バックアップ/復元（インメモリ DB の `VACUUM INTO` 含む）、サーバー監視、データプロファイリング、スキーマ分析、データ生成、データマスキング、チャート、データディクショナリ、レポート、オブジェクト管理、全テーブル横断検索、AI アシスタント、自動化/スケジュールタスク、コードスニペット。
@@ -324,6 +341,30 @@ cargo build --release
 不具合や要望は [GitHub Issues](https://github.com/shuying-code/navicat-rs/issues/new/choose) へお寄せください（通常、週 1 回まとめて対応します）。投稿前に [フィードバックガイド](docs/FEEDBACK.md) をご覧ください。
 
 - 📜 [変更履歴](CHANGELOG.md) · 🤝 [コントリビュートガイド](CONTRIBUTING.md) · 🔐 [セキュリティポリシー](SECURITY.md) · ⚖️ [行動規範](CODE_OF_CONDUCT.md) · 📄 [MIT License](LICENSE)
+
+---
+
+<a id="contributors-trends"></a>
+
+## 👥 コントリビューターとトレンド
+
+<a href="https://github.com/shuying-code/navicat-rs/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=shuying-code/navicat-rs" alt="Contributors" />
+</a>
+
+<br /><br />
+
+<details>
+  <summary><kbd>📈 Star History</kbd></summary>
+  <br />
+  <a href="https://star-history.com/#shuying-code/navicat-rs&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date" width="100%" />
+    </picture>
+  </a>
+</details>
 
 <div align="center">
   <br />

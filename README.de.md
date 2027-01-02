@@ -44,6 +44,23 @@
 
 ---
 
+<details>
+  <summary><kbd>📑 Inhaltsverzeichnis</kbd></summary>
+  <ul>
+  <li><a href="#highlights">Highlights</a></li>
+  <li><a href="#preview">Vorschau</a></li>
+  <li><a href="#architecture">Architektur</a></li>
+  <li><a href="#quick-start">Schnellstart</a></li>
+  <li><a href="#features">Funktionen & Grenzen</a></li>
+  <li><a href="#config">Sicherheit & Konfig</a></li>
+  <li><a href="#faq">FAQ</a></li>
+  <li><a href="#community">Feedback</a></li>
+  <li><a href="#contributors-trends">Mitwirkende & Trends</a></li>
+  </ul>
+</details>
+
+---
+
 > [!TIP]
 > **Local-First · Alle Funktionen kostenlos und offen**  
 > Dieses Projekt ist eine eigenständige Implementierung ohne Cloud-Verbindung, Login, Abo, Testzeitraum oder Telemetrie. **Sämtliche lokalen Funktionen zur Datenbankverwaltung stehen jedem ohne Bedingungen zur Verfügung.**
@@ -222,7 +239,7 @@ cargo build --release
 ## 📖 Funktionen & Grenzen
 
 - **Datentabellen**: seitenweise Ansicht (10–5000 Zeilen/Seite, Standard 200), Filterung, Inline-Bearbeitung, Zeilen hinzufügen/löschen, Sortieren per Klick auf den Spaltenkopf und Vollexport.
-- **SQL-Abfragen**: Ausführung mehrerer Anweisungen, `Ctrl+Enter`, mehrere Ergebnisraster (200 Zeilen/Batch, max. 5000), Explain-Planbaum, SQL-Formatierung, Gliederung/Refactoring-Tipps und Abfrageverlauf.
+- **SQL-Abfragen**: Ausführung mehrerer Anweisungen, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, mehrere Ergebnisraster (200 Zeilen/Batch, max. 5000), Explain-Planbaum, SQL-Formatierung, Gliederung/Refactoring-Tipps und Abfrageverlauf.
 - **Design & Modellierung**: Tabellendesigner (Spaltenbearbeitung → DDL), ER-Diagramme, Abfrage-Builder und Modelldesigner (konzeptionell/logisch/physisch · Reverse Engineering · Vergleich · Synchronisation).
 - **Datentransfer**: Datentransfer (Spaltenzuordnung + WHERE), Daten-/Struktursynchronisation, Import-Assistent (CSV/JSON/SQL), Export-Assistent (CSV/JSON/SQL/HTML) und Data Pump.
 - **Betrieb & Extras**: Backup/Restore (inkl. In-Memory `VACUUM INTO`), Server-Monitor, Daten-Profiling, Schemaanalyse, Datengenerator, Datenmaskierung, Diagramme, Datenwörterbuch, Berichte, Objektverwaltung, Vollsuche über alle Spalten, KI-Assistent, Automatisierung/Zeitpläne und Code-Snippets.
@@ -324,6 +341,30 @@ Behoben: In allen Themes werden Fließtext, fette Überschriften, Tabellenköpfe
 Fehler und Vorschläge können über [GitHub Issues](https://github.com/shuying-code/navicat-rs/issues/new/choose) gemeldet werden (in der Regel wöchentliche Bearbeitung). Bitte lies vorher den [Feedback-Leitfaden](docs/FEEDBACK.md).
 
 - 📜 [Änderungen](CHANGELOG.md) · 🤝 [Mitwirken](CONTRIBUTING.md) · 🔐 [Sicherheitsrichtlinie](SECURITY.md) · ⚖️ [Verhaltenskodex](CODE_OF_CONDUCT.md) · 📄 [MIT License](LICENSE)
+
+---
+
+<a id="contributors-trends"></a>
+
+## 👥 Mitwirkende & Trends
+
+<a href="https://github.com/shuying-code/navicat-rs/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=shuying-code/navicat-rs" alt="Contributors" />
+</a>
+
+<br /><br />
+
+<details>
+  <summary><kbd>📈 Star History</kbd></summary>
+  <br />
+  <a href="https://star-history.com/#shuying-code/navicat-rs&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date" width="100%" />
+    </picture>
+  </a>
+</details>
 
 <div align="center">
   <br />

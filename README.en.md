@@ -44,6 +44,23 @@
 
 ---
 
+<details>
+  <summary><kbd>📑 Table of Contents</kbd></summary>
+  <ul>
+  <li><a href="#highlights">Highlights</a></li>
+  <li><a href="#preview">Preview</a></li>
+  <li><a href="#architecture">Architecture</a></li>
+  <li><a href="#quick-start">Quick Start</a></li>
+  <li><a href="#features">Features & Scope</a></li>
+  <li><a href="#config">Security & Config</a></li>
+  <li><a href="#faq">FAQ</a></li>
+  <li><a href="#community">Feedback</a></li>
+  <li><a href="#contributors-trends">Contributors & Trends</a></li>
+  </ul>
+</details>
+
+---
+
 > [!TIP]
 > **Local-First · All Features Free & Open**  
 > This project is an independent implementation with no cloud connections, no login, no subscriptions, no trials, and no telemetry. **Every local database management feature is unconditionally available to everyone.**
@@ -222,7 +239,7 @@ cargo build --release
 ## 📖 Features & Boundaries
 
 - **Data Grid**: Paginated browsing (10–5,000 rows/page, default 200), filtering, inline editing, add/delete rows, click-to-sort headers, and full export.
-- **SQL Query**: Multi-statement execution, `Ctrl+Enter`, multi-result grids (200 rows/batch, up to 5,000 rows), Explain plan tree, SQL formatter, outline/refactoring hints, and query history.
+- **SQL Query**: Multi-statement execution, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, multi-result grids (200 rows/batch, up to 5,000 rows), Explain plan tree, SQL formatter, outline/refactoring hints, and query history.
 - **Design & Modeling**: Table designer (column edits → DDL), ER diagram, query builder, and model designer (conceptual/logical/physical · reverse engineering · diff · sync).
 - **Data Transfer**: Data transfer (column mapping + WHERE), data/structure synchronization, import wizard (CSV/JSON/SQL), export wizard (CSV/JSON/SQL/HTML), and data pump.
 - **Operations & Extras**: Backup/restore (including in-memory `VACUUM INTO`), server monitor, data profiling, schema analysis, data generator, data masking, charts, data dictionary, reports, object manager, full-table column search, AI assistant, automation/scheduled tasks, and code snippets.
@@ -324,6 +341,30 @@ Fixed: body text, bold headings, table headers, and button labels are contrast-c
 Feel free to report bugs or suggestions on [GitHub Issues](https://github.com/shuying-code/navicat-rs/issues/new/choose) (the maintainer typically triages weekly). Please read the [Feedback Guide](docs/FEEDBACK.md) before submitting.
 
 - 📜 [Changelog](CHANGELOG.md) · 🤝 [Contributing](CONTRIBUTING.md) · 🔐 [Security Policy](SECURITY.md) · ⚖️ [Code of Conduct](CODE_OF_CONDUCT.md) · 📄 [MIT License](LICENSE)
+
+---
+
+<a id="contributors-trends"></a>
+
+## 👥 Contributors & Trends
+
+<a href="https://github.com/shuying-code/navicat-rs/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=shuying-code/navicat-rs" alt="Contributors" />
+</a>
+
+<br /><br />
+
+<details>
+  <summary><kbd>📈 Star History</kbd></summary>
+  <br />
+  <a href="https://star-history.com/#shuying-code/navicat-rs&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date" width="100%" />
+    </picture>
+  </a>
+</details>
 
 <div align="center">
   <br />

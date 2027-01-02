@@ -44,6 +44,23 @@
 
 ---
 
+<details>
+  <summary><kbd>📑 Содержание</kbd></summary>
+  <ul>
+  <li><a href="#highlights">Ключевые особенности</a></li>
+  <li><a href="#preview">Скриншоты</a></li>
+  <li><a href="#architecture">Архитектура</a></li>
+  <li><a href="#quick-start">Быстрый старт</a></li>
+  <li><a href="#features">Функции и границы</a></li>
+  <li><a href="#config">Безопасность и конфиг</a></li>
+  <li><a href="#faq">FAQ</a></li>
+  <li><a href="#community">Обратная связь</a></li>
+  <li><a href="#contributors-trends">Участники и динамика</a></li>
+  </ul>
+</details>
+
+---
+
 > [!TIP]
 > **Local-First · Все функции бесплатны и открыты**  
 > Проект является независимой реализацией: никаких облачных подключений, логинов, подписок, триалов и телеметрии. **Все локальные функции управления базами данных доступны каждому без ограничений.**
@@ -222,7 +239,7 @@ cargo build --release
 ## 📖 Функции и границы
 
 - **Таблицы данных**: пагинация (10–5000 строк/стр., по умолчанию 200), фильтрация, встроенное редактирование, добавление/удаление строк, сортировка по клику на заголовок, полный экспорт.
-- **SQL-запросы**: многооператорное выполнение, `Ctrl+Enter`, несколько сеток результатов (200 строк/пакет, до 5000), дерево плана Explain, форматирование SQL, структура/подсказки рефакторинга и история запросов.
+- **SQL-запросы**: многооператорное выполнение, <kbd>Ctrl</kbd>+<kbd>Enter</kbd>, несколько сеток результатов (200 строк/пакет, до 5000), дерево плана Explain, форматирование SQL, структура/подсказки рефакторинга и история запросов.
 - **Проектирование и моделирование**: дизайнер таблиц (редактирование колонок → DDL), ER-диаграммы, конструктор запросов, дизайнер моделей (концептуальная/логическая/физическая · реверс-инжиниринг · сравнение · синхронизация).
 - **Перенос данных**: передача данных (маппинг колонок + WHERE), синхронизация данных/структуры, мастер импорта (CSV/JSON/SQL), мастер экспорта (CSV/JSON/SQL/HTML), Data Pump.
 - **Эксплуатация и расширения**: резервное копирование/восстановление (включая `VACUUM INTO` для in-memory БД), мониторинг сервера, профилирование данных, анализ схем, генератор данных, маскирование, графики, словарь данных, отчёты, менеджер объектов, поиск значений по всем таблицам, AI-помощник, автоматизация/расписание, сниппеты.
@@ -324,6 +341,30 @@ cargo build --release
 Сообщить о проблеме или предложить улучшение можно в [GitHub Issues](https://github.com/shuying-code/navicat-rs/issues/new/choose) (мейнтейнер обычно разбирает их раз в неделю). Перед отправкой ознакомьтесь с [руководством по обратной связи](docs/FEEDBACK.md).
 
 - 📜 [История изменений](CHANGELOG.md) · 🤝 [Руководство для участников](CONTRIBUTING.md) · 🔐 [Политика безопасности](SECURITY.md) · ⚖️ [Кодекс поведения](CODE_OF_CONDUCT.md) · 📄 [MIT License](LICENSE)
+
+---
+
+<a id="contributors-trends"></a>
+
+## 👥 Участники и динамика
+
+<a href="https://github.com/shuying-code/navicat-rs/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=shuying-code/navicat-rs" alt="Contributors" />
+</a>
+
+<br /><br />
+
+<details>
+  <summary><kbd>📈 Star History</kbd></summary>
+  <br />
+  <a href="https://star-history.com/#shuying-code/navicat-rs&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=shuying-code/navicat-rs&type=Date" width="100%" />
+    </picture>
+  </a>
+</details>
 
 <div align="center">
   <br />
