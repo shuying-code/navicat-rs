@@ -1,169 +1,211 @@
-<p align="center">🌐 <b>語言</b>：<a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português</a></p>
+<a id="readme-top"></a>
 
-# navicat-rs
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.svg" />
+    <img alt="navicat-rs" src="assets/banner-dark.svg" width="100%" />
+  </picture>
 
-一套以 **Rust + egui/eframe** 撰寫的**跨平台單一檔案**資料庫管理桌面用戶端，介面與工作流程參考 Navicat Premium 18。
-**所有功能全部免費開放，無登入、無試用、無授權/權限限制。**
+  <h1>navicat-rs</h1>
 
-<p>
-  <img alt="Release Build" src="https://github.com/shuying-code/navicat-rs/actions/workflows/release.yml/badge.svg">
-  <img alt="Rust" src="https://img.shields.io/badge/rust-1.89%2B-orange">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2f6fed">
-  <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
-  <img alt="Release" src="https://img.shields.io/github/v/release/shuying-code/navicat-rs?display_name=tag">
-</p>
+  <p><b>跨平台單檔資料庫管理桌面用戶端 · Rust + egui/eframe · 零 WebView</b><br />
+  介面與工作流程參考 Navicat Premium 18 —— 多引擎、6 套高對比主題、全部本機功能免費開放。</p>
 
-> 本專案為**本地優先**的獨立實作，不連接任何雲端、不含登入、訂閱、試用、遙測。**所有功能對任何人無條件可用。**
+  <p>🌐 <b>Language</b>：<a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português</a></p>
 
-![歡迎頁](assets/screenshot-welcome.png)
+  <p>
+    <a href="https://github.com/shuying-code/navicat-rs/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/shuying-code/navicat-rs/actions/workflows/ci.yml/badge.svg"></a>
+    <a href="https://github.com/shuying-code/navicat-rs/actions/workflows/release.yml"><img alt="Release Build" src="https://github.com/shuying-code/navicat-rs/actions/workflows/release.yml/badge.svg"></a>
+    <a href="https://github.com/shuying-code/navicat-rs/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/shuying-code/navicat-rs?style=flat-square&display_name=tag&color=2f6fed"></a>
+    <img alt="Rust" src="https://img.shields.io/badge/Rust-1.89%2B-orange?style=flat-square&logo=rust&logoColor=white">
+    <img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-2f6fed?style=flat-square">
+    <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-10b981?style=flat-square"></a>
+  </p>
+
+  <p>
+    <a href="#highlights"><b>核心亮點</b></a> ·
+    <a href="#preview"><b>介面預覽</b></a> ·
+    <a href="#architecture"><b>架構設計</b></a> ·
+    <a href="#quick-start"><b>快速開始</b></a> ·
+    <a href="#features"><b>功能與邊界</b></a> ·
+    <a href="#config"><b>安全與設定</b></a> ·
+    <a href="#faq"><b>FAQ</b></a> ·
+    <a href="#community"><b>回饋</b></a>
+  </p>
+
+  <p>
+    <a href="https://github.com/shuying-code/navicat-rs/releases/latest">📥 下載最新版</a> ·
+    <a href="https://github.com/shuying-code/navicat-rs/issues/new/choose">🐛 提交 Issue</a> ·
+    <a href="docs/用户操作手册.md">📖 使用手冊</a> ·
+    <a href="CHANGELOG.md">📜 更新紀錄</a>
+  </p>
+</div>
 
 ---
 
-## 選擇 navicat-rs 的理由（為何「無限制」）
-
-Navicat 的付費與登入主要約束的是**雲端 / 訂閱**能力（雲端同步、團隊協作、雲端自動化等）。本工具只實作**不依賴雲端**的本地資料庫管理能力，因此天生不需要帳號、不需要付費、沒有配額。設計上移除了登入 / 訂閱 / 授權限制，所有本地功能無條件可用。
-
-- **單檔 + 零 WebView**：純 Rust + `egui/eframe` 建置，雙擊即用，內嵌中文字型。
-- **7-Crate 並行 Workspace**：依 DDD 四層邊界拆分獨立 Crate，編譯並行度高、職責清晰。
-- **安全與低配友善**：Windows DPAPI 密碼保護、匯出防注入、設定原子寫入。
+> [!TIP]
+> **本機優先 · 全部功能免費開放**  
+> 本專案為獨立實作，不連接任何雲端、不含登入、訂閱、試用與遙測。**所有本機資料庫管理功能對任何人無條件開放。**
 
 ---
 
-## 功能
+<a id="highlights"></a>
 
-- **資料表**：分頁瀏覽、過濾、內聯編輯、增刪列、排序（點擊表頭）、匯出。
-- **SQL 查詢**：多語句執行、`Ctrl+Enter`、多網格結果、耗時 / 列數、Explain 執行計畫樹、SQL 美化、SQL 大綱 / 重構建議、查詢歷史。
-- **設計與建模**：表結構設計器（欄位編輯 → DDL）、ER 圖、查詢建構器、模型設計器（概念/邏輯/實體 · 反向工程 · 比較 · 同步）。
-- **資料搬移**：資料傳輸（欄位對映 + WHERE 過濾）、資料/結構同步、匯入精靈（CSV/JSON/SQL）、匯出精靈（CSV/JSON/SQL/HTML）、資料泵。
-- **維運與增強**：備份 / 還原（含記憶體庫 `VACUUM INTO`）、伺服器監控、資料剖析、模式分析、資料產生、資料脫敏、圖表、資料字典、報表。
-- **物件與搜尋**：物件管理（索引/觸發器/檢視）、跨全表欄位值搜尋（尋找於資料庫）、物件樹縮放與分組獨立折疊。
-- **其他**：AI 助手、自動化 / 排程任務、程式碼片段、使用者與權限（全部開放）、設定（多主題 / 樹縮放 / 自動提交 / 刪除確認）。
-- **多主題**：淺色 / 深色 / 午夜藍 / 森林 / 暖沙 / 石墨；任意主題下正文與按鈕文字皆保持高對比可讀。
+## ✨ 核心亮點
 
-## 技術棧與架構
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🪶 單檔 · 零 WebView</h3>
+      <p>純 Rust + <code>egui/eframe</code> 建置，雙擊即用，內嵌 <code>NotoSansSC-Regular.ttf</code> 中文字型無缺字方框；小螢幕（1024×600）與低階裝置同樣流暢。</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🛢️ 多引擎與完整工作流程</h3>
+      <p>SQLite 完全真實（bundled）、PostgreSQL 真實網路協定；涵蓋分頁內嵌編輯、Explain 計畫樹、ER 圖、視覺化查詢建置器、模型同步、資料幫浦與報表。</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎨 6 套高對比度主題</h3>
+      <p>內建淺色 / 深色 / 午夜藍 / 森林 / 暖沙 / 石墨，任意主題下內文、粗體標題、表頭與按鈕文字皆依對比度取色並持久化儲存。</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔐 憑證安全與匯出防注入</h3>
+      <p>Windows 使用 <b>DPAPI</b> 加密連線密碼，macOS/Linux 採用 <code>0700</code>/<code>0600</code> 權限隔離；設定檔原子寫入；CSV 公式中和與 HTML XSS 跳脫。</p>
+    </td>
+  </tr>
+</table>
 
-| 層 / 類別 | 技術 / 說明 |
-|---|---|
-| GUI 框架 | `egui 0.29` / `eframe 0.29`（`glow` + `default_fonts`，無 WebView） |
-| 資料庫驅動 | `rusqlite 0.31`（SQLite `bundled` + `backup`）；`postgres 0.19`（純 Rust PostgreSQL） |
-| 憑據保護 | `winapi 0.3`（Windows DPAPI）；macOS / Linux 目錄 `0700` / 檔案 `0600` |
-| 序列化與工具 | `serde` / `serde_json` / `csv` / `base64` / `anyhow` / `chrono` / `uuid` / `rand` |
-| 發布建置 | Rust `1.89+`、`edition = "2021"`、thin-LTO、`strip = true` |
+---
 
-```text
-navicat-app (bin: navicat-rs)
-  ├── navicat-ui-workspace  (物件樹 / 資料表 / SQL 查詢 / 設計器 / ER 圖 / 查詢建構器)
-  ├── navicat-ui-tools      (資料分析 / 資料搬移 / 治理 / 維運與 AI)
-  ├── navicat-ui-kit        (主題 / 字型 / 公共元件)
-  ├── navicat-infra-db      (SQLite / PostgreSQL / --selftest)
-  └── navicat-infra-storage (設定持久化 / 原子寫入 / DPAPI / fsutil)
-            │
-            ▼
-      navicat-domain        (領域模型 / DbEngine trait / SQL 與檔案工具 / WorkspaceState)
-```
+<a id="preview"></a>
 
-### 為何按 Crate（套件）劃分 —— Cargo Workspace 多 Crate 並行
+## 🖼️ 介面預覽
 
-**為何採用 Cargo Workspace 多 Crate 並行（最通用、ROI 最高）**
+<table>
+  <tr>
+    <td width="50%" align="center" valign="middle">
+      <img src="assets/screenshot-welcome.png" width="100%" alt="navicat-rs 歡迎頁" />
+      <br /><sub><b>歡迎頁與工作區</b> · 多分頁 / 物件樹縮放 / 群組摺疊</sub>
+    </td>
+    <td width="50%" align="center" valign="middle">
+      <img src="assets/themes.png" width="100%" alt="navicat-rs 6 套高對比度主題" />
+      <br /><sub><b>6 套高對比度主題</b> · 淺色 / 深色 / 午夜藍 / 森林 / 暖沙 / 石墨</sub>
+    </td>
+  </tr>
+</table>
 
-Cargo 的平行排程與增量快取粒度是 **Crate**（而非單一 `.rs` 檔案）。單一 Crate 內的前端型別檢查與借用檢查預設為單執行緒，任何一處修改都會強制整個 Crate 重編。改用寬而扁平的 DAG Workspace 後，下游 Crate 只要取得上游產出的 `.rmeta` 中繼資料就能立即**並行**編譯，無需等待 LLVM 程式碼生成完成。搭配 `default-members = ["crates/navicat-app"]`、`[target.'cfg(...)'.dependencies]` 與分級設定檔（`[profile.dev]`：`debug = "line-tables-only"` 且依賴 `opt-level = 2`；`[profile.release-fast]`；`[profile.release]`：`lto = "thin"`），能以最高投資報酬率縮短建置時間。
+---
 
-**為何 `navicat-rs` 拆分為這 7 個 Crate**
+<a id="architecture"></a>
 
-解決舊版 509 KB 單體結構將 `rusqlite`（`bundled` C 編譯）、`postgres`、`winapi` DPAPI、179 KB（4,442 行）的 `tools.rs`、數 MB 內嵌字型位元組與高頻修改程式碼混雜，以及 `NavicatApp <-> ui` 循環依賴的問題：
+## 🏗️ 架構設計
+
+**DDD 四層架構與 7-Crate 並行 Cargo Workspace**
 
 ```mermaid
-flowchart BT
-  subgraph L0["L0: 純領域契約與凍結字型基礎"]
-    domain["navicat-domain<br/>DbEngine / WorkspaceState / UiDrawCtx<br/>極速產出 .rmeta"]
-    ui_kit["navicat-ui-kit<br/>6 套主題 + NotoSansSC-Regular.ttf"]
-  end
+flowchart TB
+    APP["navicat-app (bin: navicat-rs · 組合根 / 視窗外殼 / HostServices)"]
+    UIW["navicat-ui-workspace (物件樹 / 資料網格 / SQL 查詢 / 資料表設計器 / ER 圖)"]
+    UIT["navicat-ui-tools (資料搬移 / 治理 / 分析 / 維運與 AI)"]
+    KIT["navicat-ui-kit (6 套主題 / 內嵌中文字型 / 共用元件)"]
+    DB["navicat-infra-db (SQLite bundled / PostgreSQL / --selftest)"]
+    STO["navicat-infra-storage (原子 JSON / DPAPI / 檔案工具)"]
+    DOM["navicat-domain (模型 / DbEngine trait / SQL 工具 / WorkspaceState)"]
 
-  subgraph L1["L1: 4 路多核心並行層"]
-    infra_db["navicat-infra-db<br/>rusqlite bundled / postgres"]
-    infra_storage["navicat-infra-storage<br/>cfg(windows) winapi DPAPI"]
-    ui_workspace["navicat-ui-workspace<br/>物件樹 / 資料網格 / 查詢 / ER / 表設計器"]
-    ui_tools["navicat-ui-tools<br/>由 179 KB tools.rs 拆分的 4 個子模組"]
-  end
-
-  subgraph L2["L2: 薄組合根（default-members）"]
-    app["navicat-app<br/>bin: navicat-rs · --selftest + eframe::App"]
-  end
-
-  domain --> ui_kit
-  domain --> infra_db
-  domain --> infra_storage
-  domain --> ui_workspace
-  domain --> ui_tools
-
-  ui_kit --> ui_workspace
-  ui_kit --> ui_tools
-  ui_kit --> app
-
-  infra_db --> app
-  infra_storage --> app
-  ui_workspace --> app
-  ui_tools --> app
+    APP --> UIW
+    APP --> UIT
+    APP --> KIT
+    APP --> DB
+    APP --> STO
+    UIW --> KIT
+    UIT --> KIT
+    UIW --> DOM
+    UIT --> DOM
+    KIT --> DOM
+    DB --> DOM
+    STO --> DOM
 ```
+
+### 技術堆疊總覽
+
+| 層級 / 類別 | 技術 / 說明 |
+|---|---|
+| GUI 框架 | `egui 0.29` / `eframe 0.29`（`glow` + `default_fonts`，無 WebView） |
+| 字型與資源 | 內嵌 `assets/NotoSansSC-Regular.ttf`（跨平台無缺字方框） |
+| 資料庫驅動 | `rusqlite 0.31`（`bundled` + `backup`，SQLite）；`postgres 0.19`（純 Rust PostgreSQL 協定） |
+| 憑證保護 | `winapi 0.3`（Windows DPAPI）；macOS / Linux 目錄 `0700` / 檔案 `0600` 權限隔離 |
+| 序列化與資料 | `serde` / `serde_json` / `csv` / `base64` |
+| 容器映像 | `Dockerfile`（`rust:1-bookworm` + `debian:bookworm-slim`，內建 `--selftest`） |
+| 發佈建置 | Rust `1.89+`、`edition = "2021"`、thin-LTO、`strip = true` |
+
+<details>
+<summary><b>🧩 展開查看 7-Crate 編譯拆分效益與目錄結構</b></summary>
 
 | 層級 / Crate | 隔離的重依賴或解耦邊界 | 直接效益 |
 |---|---|---|
-| `crates/navicat-domain` | 資料模型、`DbEngine` trait、SQL/檔案工具、`WorkspaceState`、`UiDrawCtx`；零 DB/GUI 重依賴 | 打破 `NavicatApp <-> ui` 循環依賴，極速產出 `.rmeta` 解鎖下游並行 |
-| `crates/navicat-ui-kit` | 6 套主題、公共元件、`include_bytes!` 內嵌數 MB `NotoSansSC-Regular.ttf` 字型 | 凍結字型大物件；日常業務/UI 修改不再反覆打包字型至目的檔與增量快取 |
-| `crates/navicat-infra-db` | `rusqlite`（`bundled` SQLite3 C 編譯）、純 Rust `postgres`、無頭 `run_selftest()` | 隔離 C 編譯成本，支援無頭 `cargo test -p navicat-infra-db` 並與 UI 並行編譯 |
-| `crates/navicat-infra-storage` | 原子 JSON 設定儲存、CSV/檔案工具、`[target.'cfg(windows)'.dependencies]` 下的 `winapi` DPAPI | 將 Windows 專屬依賴隔絕於 Linux Docker 與 macOS CI 之外 |
-| `crates/navicat-ui-workspace` | 物件樹、資料網格、SQL 編輯器、表設計器、ER 圖、查詢建構器（純 `egui`） | 與資料庫驅動及工具頁解耦，修改影響範圍清晰收斂 |
-| `crates/navicat-ui-tools` | 由舊版 179 KB / 4,442 行 `tools.rs` 拆分為 4 個子模組：資料搬移、治理、分析、維運/AI（純 `egui`） | 消除單檔編譯熱點，與 `navicat-ui-workspace` 及基礎設施層並行編譯 |
-| `crates/navicat-app`（package / bin：`navicat-rs`） | 薄組合根、`--selftest` 入口、`eframe::App` 殼體 | 保持 `Dockerfile`（`--selftest`）與 CI 零改動相容 |
+| `crates/navicat-domain` | 資料模型、`DbEngine` trait、SQL/檔案工具、`WorkspaceState`、`UiDrawCtx` | 打破 `NavicatApp <-> ui` 循環依賴，極速產出 `.rmeta` |
+| `crates/navicat-ui-kit` | 6 套主題、共用元件、`include_bytes!` 內嵌數 MB 中文字型 | 凍結字型大物件，日常修改不反覆打包進快取 |
+| `crates/navicat-infra-db` | `rusqlite`（bundled C 編譯）、純 Rust `postgres`、無頭 `run_selftest()` | 隔離 C 編譯開銷，支援無 GUI `cargo test -p navicat-infra-db` |
+| `crates/navicat-infra-storage` | 原子 JSON 設定、CSV/檔案工具、`cfg(windows)` `winapi` DPAPI | Linux/macOS CI 免受 Windows 依賴拖累 |
+| `crates/navicat-ui-workspace` | 物件樹、資料網格、SQL 編輯器、資料表設計器、ER 圖、查詢建置器 | 純 `egui`，與驅動/工具集解耦 |
+| `crates/navicat-ui-tools` | 拆分為 4 子模組：資料搬移、治理、分析、維運/AI | 消除舊版 179 KB 單檔熱點，4 路並行編譯 |
+| `crates/navicat-app` | 薄組合根、`--selftest` 進入點、`eframe::App` 外殼 | 保持 `Dockerfile` 與 CI 零改動相容 |
 
-**增量與跨平台建置效益**
+```text
+navicat-rs/
+├── crates/
+│   ├── navicat-domain/         領域層：model / engine / sql / fs / state
+│   ├── navicat-ui-kit/         UI 基礎庫：theme / fonts / widgets
+│   ├── navicat-infra-db/       資料庫：SQLite / PostgreSQL / selftest
+│   ├── navicat-infra-storage/  儲存：store / secrets (DPAPI) / fsutil
+│   ├── navicat-ui-workspace/   工作區介面：物件樹 / 資料表 / SQL / 設計器 / ER / 建置器
+│   ├── navicat-ui-tools/       工具集介面：分析 / 搬移 / 治理 / 維運與 AI
+│   └── navicat-app/            啟動進入點（package/bin: navicat-rs）
+├── assets/                     NotoSansSC-Regular.ttf 與預覽截圖
+├── docs/                       操作手冊、分析、功能矩陣、架構映射、驗收與發佈說明
+├── .github/workflows/          統一發佈工作流程 (release.yml)
+├── Dockerfile / rustfmt.toml / CHANGELOG.md / LICENSE
+```
 
-- **局部增量重編**：修改 `navicat-ui-workspace` 或 `navicat-ui-tools` 不會觸發 `rusqlite`（C 編譯）、`postgres` 或 `NotoSansSC-Regular.ttf` 重編。
-- **寬 DAG 並行展開**：`navicat-domain` 產出 `.rmeta` 後，`navicat-infra-db`、`navicat-infra-storage`、`navicat-ui-kit`、`navicat-ui-workspace`、`navicat-ui-tools` 可同步編譯。
-- **乾淨的跨平台依賴圖**：`winapi` DPAPI 僅在 `cfg(windows)` 生效，Linux Docker 與 macOS CI 更精簡；`default-members` 維持預設建置體驗。
-- **分級 Profile 最佳化**：開發時依賴啟用 `opt-level = 2` 搭配 `debug = "line-tables-only"`；`[profile.release-fast]` 用於快速驗證，`[profile.release]` 使用 `thin LTO`。
+</details>
 
-## 圖形介面（GUI）
+---
 
-- **純 Rust + egui/eframe**：單檔 exe，無需 WebView，雙擊即用；內嵌中文字型，無缺字方框。
-- **三區佈局**：選單列 / 工具列 / 分頁列 / 左側連線與物件樹 / 右側功能頁 / 狀態列。
-- **物件樹**：連線 → 表 / 檢視 / 備份 / 模型 / 使用者；可縮放（`− 100% ＋`、`Ctrl+滾輪`、設定頁滑桿）、可分組獨立折疊。
-- **多分頁**：資料表、查詢、設計、ER、建構器及各工具頁並行開啟。
-- **多主題**：`檢視 → 主題` 或 `設定 → 主題` 切換，選擇持久化。
+<a id="platforms"></a>
 
-## 支援平台
+## 💻 支援的平台
 
 | 平台 | 狀態 | 說明 |
 |---|---|---|
-| Windows x64 | ✅ 已建置驗證 | 建議 MSVC 工具鏈；Release 提供預編譯執行檔與 zip |
-| macOS（Intel / Apple Silicon） | ✅ CI 建置（universal） | 由 `release.yml` 產出通用二進位檔 |
-| Linux（X11 / Wayland） | ✅ CI 建置 | 由 `release.yml` 於 `ubuntu-22.04` 產出 x64 壓縮包（需系統 GUI 依賴） |
+| Windows x64 | ✅ 已建置驗證 | 推薦 MSVC 工具鏈；Release 提供預編譯執行檔與 zip |
+| macOS（Intel / Apple Silicon） | ✅ CI 建置（universal） | 由 `release.yml` 產出通用二進位檔（含 ad-hoc 簽章） |
+| Linux（X11 / Wayland） | ✅ CI 建置 | 由 `release.yml` 在 `ubuntu-22.04` 產出 x64 壓縮包（glibc 2.35） |
 
-## 建置
+---
 
-需要 Rust **1.89+**（建議 stable，`edition = "2021"`）。
+<a id="quick-start"></a>
 
-```bash
-cargo build --release
-```
-
-### Windows（MSVC）
-
-```powershell
-# 需已安裝 Visual Studio Build Tools（含 C++ 與 Windows SDK）
-cargo build --release
-```
-
-### macOS
+## 🚀 快速開始
 
 ```bash
-xcode-select --install   # 首次可能需要
-cargo build --release
+# 直接執行
+navicat-rs              # 啟動 GUI（首次自動建立「示例数据库 (SQLite)」：4 張資料表 + 1 個檢視）
+navicat-rs --selftest   # 無頭自檢（SQLite 引擎層 + 關鍵功能，22 項）
+
+# 容器映像（GHCR）
+docker pull ghcr.io/shuying-code/navicat-rs:latest
+docker run --rm ghcr.io/shuying-code/navicat-rs:latest --selftest
 ```
 
-### Linux（Debian/Ubuntu）
+### 原始碼建置（Rust 1.89+）
 
 ```bash
+# Windows (MSVC 需 Visual Studio Build Tools) / macOS (xcode-select --install)
+cargo build --release
+
+# Linux (Debian / Ubuntu)
 sudo apt-get install -y build-essential pkg-config \
   libxkbcommon-dev libgtk-3-dev libgl1-mesa-dev \
   libx11-dev libxi-dev libxrandr-dev libxcursor-dev libxinerama-dev \
@@ -171,37 +213,34 @@ sudo apt-get install -y build-essential pkg-config \
 cargo build --release
 ```
 
-## 預編譯 / 跨平台產物
+> 預編譯產物下載：[Releases](https://github.com/shuying-code/navicat-rs/releases)（含 `SHA256SUMS.txt`）。
 
-- **Releases**：<https://github.com/shuying-code/navicat-rs/releases>（Windows x64 執行檔/zip、macOS universal tar.gz、Linux x64 tar.gz）。
-- **統一發布工作流**：`.github/workflows/release.yml`（`Release Build`）支援手動觸發及 `vXX.XX.XX` 標籤觸發，並行建置 Windows / macOS universal / Linux x64 產物與 GHCR 映像，自動產生 `SHA256SUMS.txt` 並附加至 Release。
-- **容器映像（GHCR）**：
+---
 
-```bash
-docker pull ghcr.io/shuying-code/navicat-rs:latest
-docker run --rm ghcr.io/shuying-code/navicat-rs:latest --selftest
-```
+<a id="features"></a>
 
-## 使用
+## 📖 功能與邊界
 
-```bash
-navicat-rs              # 啟動 GUI
-navicat-rs --selftest   # 無頭自檢（22 項）
-```
+- **資料表**：分頁瀏覽（10–5000 列/頁，預設 200）、篩選、內嵌編輯、增刪列、點擊表頭排序、全量匯出。
+- **SQL 查詢**：多陳述式執行、`Ctrl+Enter`、多結果網格（每批 200 列、最多 5000 列）、Explain 計畫樹、SQL 美化、大綱/重構建議與查詢歷史。
+- **設計與建模**：資料表結構設計器（欄位編輯 → DDL）、ER 圖、查詢建置器、模型設計器（概念/邏輯/實體 · 反向工程 · 比對 · 同步）。
+- **資料搬移**：資料傳輸（欄位對應 + WHERE）、資料/結構同步、匯入精靈（CSV/JSON/SQL）、匯出精靈（CSV/JSON/SQL/HTML）、資料幫浦。
+- **維運與增強**：備份/還原（含記憶體庫 `VACUUM INTO`）、伺服器監控、資料剖析、綱要分析、資料產生、資料去識別化、圖表、資料字典、報表、物件管理、跨全表欄位值搜尋、AI 助理、自動化/排程工作、程式碼片段。
+- **刻意不實作**：需要帳號或付費的雲端同步 / 團隊協作 / 雲端自動化 / 雲端報表。
 
-首次啟動會自動建立「示例資料庫 (SQLite)」（4 張表 + 1 個檢視 + 示範資料）。
+### 資料庫引擎支援狀態
 
-## 設定
-
-設定持久化於本地 JSON 設定檔。可選環境變數：
-
-| 變數 | 說明 |
+| 引擎 | 狀態 |
 |---|---|
-| `NAVICAT_RS_THEME` | 啟動主題：`light` / `dark` / `midnight` / `forest` / `sand` / `graphite` |
-| `NAVICAT_RS_DEMO` | `1` 開啟範例查詢與表；`all` 開啟全部功能頁 |
-| `NAVICAT_RS_TAB` | 配合 demo 切換至標題含該子字串的分頁 |
+| SQLite | **完全真實**：連線、查詢、CRUD、DDL、指令碼、外鍵、PRAGMA（`rusqlite` bundled） |
+| PostgreSQL | **真實網路協定**：連線測試 + 真實查詢（純 Rust `postgres`；SSL/TLS 與 SSH 通道尚未實作，開啟時明確拒絕連線） |
+| MySQL / MariaDB / Oracle / SQL Server / MongoDB / Redis / Snowflake / 達夢 / ODBC | 連線設定 + 離線展示 schema（可依 `crates/navicat-infra-db/src/realdb.rs` 逐一接入） |
 
-## 工作區與資料目錄
+---
+
+<a id="config"></a>
+
+## ⚙️ 安全與設定
 
 | 平台 | 設定檔路徑 |
 |---|---|
@@ -209,72 +248,91 @@ navicat-rs --selftest   # 無頭自檢（22 項）
 | macOS | `~/Library/Application Support/navicat-rs/navicat-rs.json` |
 | Linux | `$XDG_CONFIG_HOME/navicat-rs/navicat-rs.json` 或 `~/.config/navicat-rs/navicat-rs.json` |
 
-預設匯出與備份目錄：`~/Documents/navicat-rs`。
+預設匯出與備份目錄為 `~/Documents/navicat-rs`（Windows 為 `%USERPROFILE%\Documents\navicat-rs`）。
 
-## API / CLI 與後端概覽
+<details>
+<summary><b>展開查看環境變數、安全邊界與低階裝置調校詳情</b></summary>
 
-| 引擎 | 狀態 |
+| 變數 | 說明 |
 |---|---|
-| SQLite | **完全真實**（`rusqlite` bundled，跨平台） |
-| PostgreSQL | **真實網路協定**（純 Rust `postgres`；開啟 SSL/TLS 或 SSH 隧道時明確拒絕） |
-| MySQL / MariaDB / Oracle / SQL Server / MongoDB / Redis / Snowflake / 達夢 / ODBC | 連線設定 + 離線示範 schema（可依 `crates/navicat-infra-db/src/realdb.rs` 擴充） |
+| `NAVICAT_RS_THEME` | 啟動主題：`light` / `dark` / `midnight` / `forest` / `sand` / `graphite` |
+| `NAVICAT_RS_DEMO` | `1` 開啟範例查詢與資料表；`all` 開啟全部功能頁 |
+| `NAVICAT_RS_TAB` | 搭配 demo，切換至標題包含該子字串的分頁 |
+| `APPDATA` / `XDG_CONFIG_HOME` / `HOME` | 作業系統標準設定目錄定位變數 |
 
-命令列參數：`--selftest`（無頭自檢，回傳 0/非 0 退出碼）。
+- **憑證保護**：Windows DPAPI；macOS / Linux 目錄 `0700` / 檔案 `0600`；設定檔以暫存檔 + 原子替換寫入（損毀保留 `.json.corrupt`）。
+- **防注入**：CSV 匯出自動中和 `= / + / - / @` 公式前綴；HTML 報表跳脫防 XSS。
+- **PostgreSQL 安全邊界**：SSL/TLS 與 SSH 通道尚未實作，開啟時明確拒絕連線而非靜默明文。
+- **低階適配**：初始視窗 960×540、最小 760×440（適配 1024×600 小螢幕）；Release 啟用 thin-LTO + `strip`。
+- **驗收**：`--selftest` 22 項全部通過；單元測試涵蓋原子寫入、列數上限、備份還原、CSV/HTML 防注入、交易回復與憑證來回驗證。
 
-## 專案結構
+</details>
 
-已拆分為 **7-Crate 並行 Cargo Workspace**：
+---
 
-```text
-crates/
-  navicat-domain/         領域層：model / engine trait / sql / fs / state
-  navicat-ui-kit/         UI 基礎：theme / fonts / widgets
-  navicat-infra-db/       資料庫基礎設施：db / realdb / selftest
-  navicat-infra-storage/  儲存基礎設施：store / secrets (DPAPI) / fsutil
-  navicat-ui-workspace/   工作區介面：tree / table / query / designer / er / qb
-  navicat-ui-tools/       工具集介面：analytics / data_flow / governance / ops_ai
-  navicat-app/            啟動入口（bin: navicat-rs）：main.rs / services.rs
-assets/  docs/  .github/workflows/release.yml  Dockerfile
-```
+<a id="faq"></a>
 
-## 驗收
+## ❓ 常見問題
 
-- `--selftest` **22 項全數通過**。
-- `cargo test` 覆蓋安全邊界（原子寫入、查詢上限、備份還原、CSV 公式中和、HTML XSS 轉義、交易回滾）。
-- 6 套主題皆完成截圖可讀性核對（`assets/themes.png`）。
+<details>
+<summary><b>需要 Navicat 帳號或授權嗎？</b></summary>
+不需要。程式啟動即進入主介面，無登入 / 啟用 / 試用提示。
+</details>
 
-## 常見問題（FAQ）
+<details>
+<summary><b>為什麼 macOS 二進位檔在 CI 中建置？</b></summary>
+主要開發機為 Windows，macOS 通用二進位檔由 GitHub Actions 的 `macos-latest` 產出（詳見 `.github/workflows/release.yml`）。
+</details>
 
-**Q：需要 Navicat 帳號或授權嗎？** 不需要，啟動即進主介面。
+<details>
+<summary><b>非 SQLite 引擎可以真正連線嗎？</b></summary>
+目前 SQLite 完全真實、PostgreSQL 為真實網路協定；其餘引擎為連線設定 + 離線展示庫，可依 `crates/navicat-infra-db/src/realdb.rs` 擴充。
+</details>
 
-**Q：為何 macOS 二進位檔由 CI 建置？** 由 `.github/workflows/release.yml` 的 `macos-latest` 產出通用二進位檔。
+<details>
+<summary><b>深色主題下文字看不清楚？</b></summary>
+已修復：所有主題下內文、粗體標題、表頭、按鈕文字皆依對比度取色；如仍有異常請附截圖回報。
+</details>
 
-**Q：非 SQLite 引擎能真正連線嗎？** SQLite 完全真實、PostgreSQL 為真實網路協定；其餘為離線示範庫，可依 `crates/navicat-infra-db/src/realdb.rs` 擴充。
+---
 
-## 問題回報（Issues）
+<a id="docs"></a>
 
-<https://github.com/shuying-code/navicat-rs/issues/new/choose>（提交前請閱讀 **[使用回饋指南](docs/FEEDBACK.md)**）。維護者通常**每週集中處理一次**。
+## 📚 文件與授權
 
-## 更新摘要
-
-- **7-Crate 並行 Workspace（v0.2.0）**：拆分為 7 個獨立 Crate，編譯並行度更高、DDD 邊界更清晰。
-- **統一發布流程**：單一 `.github/workflows/release.yml`（`Release Build`）自動遞增 `vXX.XX.XX` 標籤並產出三平台產物、`SHA256SUMS.txt` 與 GHCR 映像。
-- **原始碼逐行中文註解**：核心原始碼均補充中文註解。
-- 詳見 [CHANGELOG.md](CHANGELOG.md) 與 [docs/06_十次迭代记录.md](docs/06_十次迭代记录.md)。
-
-## 文件
+<details>
+<summary><b>展開查看完整文件索引</b></summary>
 
 | 檔案 | 內容 |
 |---|---|
-| [docs/用户操作手册.md](docs/用户操作手册.md) | 簡體中文操作手冊 |
-| [docs/用户操作手册.en.md](docs/用户操作手册.en.md) | English user manual |
-| [docs/04_Rust复刻架构与映射.md](docs/04_Rust复刻架构与映射.md) | 工程結構與模組對映 |
-| [docs/05_验收报告.md](docs/05_验收报告.md) | 驗收報告 |
-| [docs/06_十次迭代记录.md](docs/06_十次迭代记录.md) | 十次迭代記錄 |
-| [docs/FEEDBACK.md](docs/FEEDBACK.md) | 使用回饋指南 |
-| [docs/README.md](docs/README.md) | 文件索引 |
-| [CHANGELOG.md](CHANGELOG.md) | 變更日誌 |
+| [docs/用户操作手册.md](docs/用户操作手册.md) · [EN](docs/用户操作手册.en.md) | 完整使用者操作手冊（中 / 英） |
+| [docs/01_逆向分析总报告.md](docs/01_逆向分析总报告.md) | 安裝包解包、技術堆疊與特性清單 |
+| [docs/02_功能矩阵与业务逻辑.md](docs/02_功能矩阵与业务逻辑.md) | 能力域 → 實作狀態矩陣 |
+| [docs/03_收费与权限去除说明.md](docs/03_收费与权限去除说明.md) | 全部功能開放的實作核驗 |
+| [docs/04_Rust复刻架构与映射.md](docs/04_Rust复刻架构与映射.md) | 專案結構與模組映射 |
+| [docs/05_验收报告.md](docs/05_验收报告.md) · [06_十次迭代记录.md](docs/06_十次迭代记录.md) · [07_功能覆盖与差距清单.md](docs/07_功能覆盖与差距清单.md) | 驗收、迭代與差距紀錄 |
+| [docs/FEEDBACK.md](docs/FEEDBACK.md) · [docs/RELEASE_NOTES_v0.1.0.md](docs/RELEASE_NOTES_v0.1.0.md) · [docs/README.md](docs/README.md) | 回饋指南、發佈說明與文件索引 |
 
-## 授權
+</details>
 
-[MIT](LICENSE)
+> 本專案為獨立的介面與工作流程實作，不包含、不呼叫任何第三方商業軟體的二進位檔或授權。「全部功能免費開放」係指本專案自身不設任何授權或權限限制。
+
+<a id="community"></a>
+
+## 🤝 參與貢獻與回饋
+
+歡迎前往 [GitHub Issues](https://github.com/shuying-code/navicat-rs/issues/new/choose) 回報問題（維護者通常每週集中處理一次），提交前請先閱讀 [使用回饋指南](docs/FEEDBACK.md)。
+
+- 📜 [更新紀錄](CHANGELOG.md) · 🤝 [貢獻指南](CONTRIBUTING.md) · 🔐 [安全政策](SECURITY.md) · ⚖️ [行為準則](CODE_OF_CONDUCT.md) · 📄 [MIT License](LICENSE)
+
+<div align="center">
+  <br />
+  <p>⭐ 如果 <b>navicat-rs</b> 對你有幫助，歡迎點一顆 Star 支持開源開發！</p>
+  <p>
+    <a href="https://github.com/shuying-code/navicat-rs/releases">Releases</a> ·
+    <a href="https://github.com/shuying-code/navicat-rs/issues">Issues</a> ·
+    <a href="https://github.com/shuying-code">更多開源專案 (@shuying-code)</a>
+  </p>
+</div>
+
+<p align="right">(<a href="#readme-top">⬆ 返回頂部</a>)</p>

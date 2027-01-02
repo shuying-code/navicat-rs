@@ -1,151 +1,211 @@
-<p align="center">🌐 <b>Language</b>：<a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português</a></p>
+<a id="readme-top"></a>
 
-# navicat-rs
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/banner-light.svg" />
+    <img alt="navicat-rs" src="assets/banner-dark.svg" width="100%" />
+  </picture>
 
-**Rust + egui/eframe** で書かれた**クロスプラットフォーム・単一バイナリ**のデータベース管理デスクトップクライアント（UI・ワークフローは Navicat Premium 18 を参考）。
-**全機能無料開放、ログイン不要、試用制限なし、ライセンス/権限の制限なし。**
+  <h1>navicat-rs</h1>
 
-<p>
-  <img alt="Release Build" src="https://github.com/shuying-code/navicat-rs/actions/workflows/release.yml/badge.svg">
-  <img alt="Rust" src="https://img.shields.io/badge/rust-1.89%2B-orange">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2f6fed">
-  <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
-  <img alt="Release" src="https://img.shields.io/github/v/release/shuying-code/navicat-rs?display_name=tag">
-</p>
+  <p><b>クロスプラットフォーム単一バイナリのデータベース管理デスクトップクライアント · Rust + egui/eframe · ゼロ WebView</b><br />
+  UI とワークフローは Navicat Premium 18 を参考 — マルチエンジン、6 種の高コントラストテーマ、全ローカル機能を無料公開。</p>
 
-> **ローカルファースト**の独立実装です。クラウド接続・ログイン・サブスクリプション・試用・テレメトリはありません。
+  <p>🌐 <b>Language</b>：<a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.pt-BR.md">Português</a></p>
 
-![ようこそ画面](assets/screenshot-welcome.png)
+  <p>
+    <a href="https://github.com/shuying-code/navicat-rs/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/shuying-code/navicat-rs/actions/workflows/ci.yml/badge.svg"></a>
+    <a href="https://github.com/shuying-code/navicat-rs/actions/workflows/release.yml"><img alt="Release Build" src="https://github.com/shuying-code/navicat-rs/actions/workflows/release.yml/badge.svg"></a>
+    <a href="https://github.com/shuying-code/navicat-rs/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/shuying-code/navicat-rs?style=flat-square&display_name=tag&color=2f6fed"></a>
+    <img alt="Rust" src="https://img.shields.io/badge/Rust-1.89%2B-orange?style=flat-square&logo=rust&logoColor=white">
+    <img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-2f6fed?style=flat-square">
+    <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-MIT-10b981?style=flat-square"></a>
+  </p>
+
+  <p>
+    <a href="#highlights"><b>主な特徴</b></a> ·
+    <a href="#preview"><b>プレビュー</b></a> ·
+    <a href="#architecture"><b>アーキテクチャ</b></a> ·
+    <a href="#quick-start"><b>クイックスタート</b></a> ·
+    <a href="#features"><b>機能と範囲</b></a> ·
+    <a href="#config"><b>セキュリティと設定</b></a> ·
+    <a href="#faq"><b>FAQ</b></a> ·
+    <a href="#community"><b>フィードバック</b></a>
+  </p>
+
+  <p>
+    <a href="https://github.com/shuying-code/navicat-rs/releases/latest">📥 最新版をダウンロード</a> ·
+    <a href="https://github.com/shuying-code/navicat-rs/issues/new/choose">🐛 Issue を作成</a> ·
+    <a href="docs/用户操作手册.md">📖 ユーザーマニュアル</a> ·
+    <a href="CHANGELOG.md">📜 変更履歴</a>
+  </p>
+</div>
 
 ---
 
-## navicat-rs を選ぶ理由（なぜ「無制限」なのか）
-
-Navicat の有料・ログイン制限は主に**クラウド / サブスクリプション**機能に対するものです。本ツールは**クラウド非依存のローカル**データベース管理機能のみを実装しているため、アカウント・課金・クォータが不要です。
-
-- **単一ファイル + WebView 不要**：純粋な Rust + `egui/eframe`、CJK フォント内蔵。
-- **7-Crate 並列 Workspace**：DDD 4 層境界で分割し、高速な並列ビルドと明確な責務分離を実現。
+> [!TIP]
+> **ローカルファースト · 全機能を無料公開**  
+> 本プロジェクトは独立した実装であり、クラウド接続、ログイン、サブスクリプション、試用期間、テレメトリを一切含みません。**すべてのローカルデータベース管理機能を誰でも無条件に利用できます。**
 
 ---
 
-## 機能
+<a id="highlights"></a>
 
-- **テーブル**：ページング閲覧、フィルタ、インライン編集、行の追加/削除、ソート、エクスポート。
-- **SQL クエリ**：複数文実行、`Ctrl+Enter`、複数グリッド結果、Explain 実行計画、SQL 整形、履歴（200 行単位 / UI 上限 5000 行）。
-- **設計とモデリング**：テーブルデザイナ、ER 図、クエリビルダ、モデルデザイナ。
-- **データ移行**：データ転送、データ/構造同期、インポート/エクスポートウィザード、データポンプ。
-- **運用・拡張**：バックアップ/復元（`VACUUM INTO`）、監視、プロファイリング、スキーマ分析、データ生成、マスキング、チャート、データ辞書、レポート。
-- **オブジェクトと検索**：インデックス/トリガー/ビュー管理、DB 内検索、オブジェクトツリー拡大縮小と折りたたみ。
-- **その他**：AI アシスタント、自動化、スニペット、ユーザー/権限（全開放）、設定、**6 テーマ**（ライト/ダーク/ミッドナイト/フォレスト/サンド/グラファイト）。
+## ✨ 主な特徴
 
-## 技術スタックとアーキテクチャ
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🪶 単一バイナリ · ゼロ WebView</h3>
+      <p>純 Rust + <code>egui/eframe</code> で構築し、そのまま起動可能。<code>NotoSansSC-Regular.ttf</code> フォントを埋め込み文字化けを防止し、小型画面（1024×600）や低スペック端末でも軽快に動作します。</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🛢️ マルチエンジンと完全なワークフロー</h3>
+      <p>SQLite は完全ネイティブ対応（bundled）、PostgreSQL は実ネットワークプロトコル対応。ページング付きインライン編集、Explain 実行計画ツリー、ER 図、ビジュアルクエリビルダー、モデル同期、データポンプ、レポートを備えます。</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🎨 6 種の高コントラストテーマ</h3>
+      <p>ライト / ダーク / ミッドナイト / フォレスト / サンド / グラファイトを内蔵。いずれのテーマでも本文、太字見出し、テーブルヘッダー、ボタン文字をコントラスト最適化して永続化します。</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔐 認証情報保護とインジェクション対策</h3>
+      <p>Windows では <b>DPAPI</b> で接続パスワードを暗号化し、macOS/Linux では <code>0700</code>/<code>0600</code> 権限で分離。設定ファイルはアトミック書き込み、CSV 数式無害化と HTML XSS エスケープも実装済みです。</p>
+    </td>
+  </tr>
+</table>
 
-| 層 | 技術 / 説明 |
-|---|---|
-| GUI | `egui 0.29` / `eframe 0.29`（`glow` + `default_fonts`、WebView 不要） |
-| DB ドライバ | `rusqlite 0.31`（SQLite `bundled` + `backup`）；`postgres 0.19` |
-| 資格情報保護 | `winapi 0.3`（Windows DPAPI）；macOS / Linux は `0700` / `0600` 権限 |
-| シリアライズ等 | `serde` / `serde_json` / `csv` / `base64` / `anyhow` / `chrono` / `uuid` / `rand` |
-| ビルド | Rust `1.89+`、`edition = "2021"`、thin-LTO、`strip = true` |
+---
 
-```text
-navicat-app (bin: navicat-rs)
-  ├── navicat-ui-workspace  (ツリー / テーブル / クエリ / デザイナ / ER / QB)
-  ├── navicat-ui-tools      (分析 / データ移行 / ガバナンス / 運用・AI)
-  ├── navicat-ui-kit        (テーマ / フォント / 共通部品)
-  ├── navicat-infra-db      (SQLite / PostgreSQL / --selftest)
-  └── navicat-infra-storage (設定保存 / 原子的書込 / DPAPI / fsutil)
-            │
-            ▼
-      navicat-domain        (ドメインモデル / DbEngine trait / SQL・FS / WorkspaceState)
-```
+<a id="preview"></a>
 
-### なぜ Crate ごとに分割するのか —— Cargo Workspace マルチ Crate 並列ビルド
+## 🖼️ 画面プレビュー
 
-**Cargo Workspace マルチ Crate 並列を採用する理由（最も一般的・高 ROI）**
+<table>
+  <tr>
+    <td width="50%" align="center" valign="middle">
+      <img src="assets/screenshot-welcome.png" width="100%" alt="navicat-rs ウェルカム画面" />
+      <br /><sub><b>ウェルカム画面とワークスペース</b> · マルチタブ / オブジェクトツリーの拡大縮小 / グループ折りたたみ</sub>
+    </td>
+    <td width="50%" align="center" valign="middle">
+      <img src="assets/themes.png" width="100%" alt="navicat-rs 6 種の高コントラストテーマ" />
+      <br /><sub><b>6 種の高コントラストテーマ</b> · ライト / ダーク / ミッドナイト / フォレスト / サンド / グラファイト</sub>
+    </td>
+  </tr>
+</table>
 
-Cargo の並列実行とインクリメンタルキャッシュの単位は **Crate** です（個々の `.rs` ファイルではありません）。単一 Crate 内ではフロントエンドの型検査や借用検査がシングルスレッドで走り、1 行の変更でも Crate 全体の再コンパイルが発生します。広くフラットな DAG の Workspace に分割すると、上流が `.rmeta` メタデータを出力した瞬間に下流 Crate が LLVM コード生成を待たず**並列**コンパイルを開始できます。`default-members = ["crates/navicat-app"]`、`[target.'cfg(...)'.dependencies]`、階層化プロファイル（`[profile.dev]` の `debug = "line-tables-only"` と依存の `opt-level = 2`、`[profile.release-fast]`、`[profile.release]` の `lto = "thin"`）と組み合わせることで最大のビルド効率を得られます。
+---
 
-**`navicat-rs` がこの 7 つの Crate に分割されている理由**
+<a id="architecture"></a>
 
-旧版の 509 KB モノリスでは、`rusqlite`（`bundled` C ビルド）、`postgres`、`winapi` DPAPI、179 KB（4,442 行）の `tools.rs`、数 MB の埋め込みフォントが頻繁に編集されるコードに混在し、`NavicatApp <-> ui` の循環依存もありました。
+## 🏗️ アーキテクチャ設計
+
+**DDD 4 層アーキテクチャ & 7-Crate 並列 Cargo Workspace**
 
 ```mermaid
-flowchart BT
-  subgraph L0["L0: 純ドメイン・固定フォント基盤"]
-    domain["navicat-domain<br/>DbEngine / WorkspaceState / UiDrawCtx<br/>高速 .rmeta 出力"]
-    ui_kit["navicat-ui-kit<br/>6 テーマ + NotoSansSC-Regular.ttf"]
-  end
+flowchart TB
+    APP["navicat-app (bin: navicat-rs · コンポジションルート / ウィンドウシェル / HostServices)"]
+    UIW["navicat-ui-workspace (オブジェクトツリー / データグリッド / SQL クエリ / テーブル設計 / ER 図)"]
+    UIT["navicat-ui-tools (データ移行 / ガバナンス / 分析 / 運用・AI)"]
+    KIT["navicat-ui-kit (6 テーマ / 埋め込みフォント / 共通ウィジェット)"]
+    DB["navicat-infra-db (SQLite bundled / PostgreSQL / --selftest)"]
+    STO["navicat-infra-storage (アトミック JSON / DPAPI / ファイルユーティリティ)"]
+    DOM["navicat-domain (モデル / DbEngine trait / SQL ツール / WorkspaceState)"]
 
-  subgraph L1["L1: 4 並列マルチコア層"]
-    infra_db["navicat-infra-db<br/>rusqlite bundled / postgres"]
-    infra_storage["navicat-infra-storage<br/>cfg(windows) winapi DPAPI"]
-    ui_workspace["navicat-ui-workspace<br/>ツリー / グリッド / クエリ / ER / デザイナ"]
-    ui_tools["navicat-ui-tools<br/>179 KB tools.rs を 4 モジュールに分割"]
-  end
-
-  subgraph L2["L2: 薄いコンポジションルート（default-members）"]
-    app["navicat-app<br/>bin: navicat-rs · --selftest + eframe::App"]
-  end
-
-  domain --> ui_kit
-  domain --> infra_db
-  domain --> infra_storage
-  domain --> ui_workspace
-  domain --> ui_tools
-
-  ui_kit --> ui_workspace
-  ui_kit --> ui_tools
-  ui_kit --> app
-
-  infra_db --> app
-  infra_storage --> app
-  ui_workspace --> app
-  ui_tools --> app
+    APP --> UIW
+    APP --> UIT
+    APP --> KIT
+    APP --> DB
+    APP --> STO
+    UIW --> KIT
+    UIT --> KIT
+    UIW --> DOM
+    UIT --> DOM
+    KIT --> DOM
+    DB --> DOM
+    STO --> DOM
 ```
 
-| レイヤー / Crate | 分離した重い依存 / 境界 | 直接的な利点 |
+### 技術スタック概要
+
+| レイヤー / 分類 | 技術 / 説明 |
+|---|---|
+| GUI フレームワーク | `egui 0.29` / `eframe 0.29`（`glow` + `default_fonts`、WebView 不使用） |
+| フォントとアセット | `assets/NotoSansSC-Regular.ttf` 埋め込み（クロスプラットフォームで文字化け防止） |
+| DB ドライバー | `rusqlite 0.31`（`bundled` + `backup`、SQLite）；`postgres 0.19`（純 Rust PostgreSQL プロトコル） |
+| 認証情報保護 | `winapi 0.3`（Windows DPAPI）；macOS / Linux ディレクトリ `0700` / ファイル `0600` 権限分離 |
+| シリアライズとデータ | `serde` / `serde_json` / `csv` / `base64` |
+| コンテナイメージ | `Dockerfile`（`rust:1-bookworm` + `debian:bookworm-slim`、`--selftest` 内蔵） |
+| リリースビルド | Rust `1.89+`、`edition = "2021"`、thin-LTO、`strip = true` |
+
+<details>
+<summary><b>🧩 7-Crate ビルド分割のメリットとディレクトリ構成を展開</b></summary>
+
+| レイヤー / Crate | 分離した重い依存や境界 | 直接的なメリット |
 |---|---|---|
-| `crates/navicat-domain` | データモデル、`DbEngine` trait、SQL/FS ヘルパー、`WorkspaceState`、`UiDrawCtx`（DB/GUI 重依存ゼロ） | `NavicatApp <-> ui` の循環依存を解消し、高速に `.rmeta` を出力して下流の並列化を解放 |
-| `crates/navicat-ui-kit` | 6 テーマ、共通ウィジェット、`include_bytes!` による数 MB の `NotoSansSC-Regular.ttf` 埋め込み | 大容量フォントを固定化し、通常の業務/UI 変更で再バンドル・キャッシュ無効化させない |
-| `crates/navicat-infra-db` | `rusqlite`（`bundled` SQLite3 C ビルド）、純 Rust `postgres`、ヘッドレス `run_selftest()` | C ビルドを隔離し、GUI なしの `cargo test -p navicat-infra-db` と UI の並列ビルドを実現 |
-| `crates/navicat-infra-storage` | 原子的 JSON 設定保存、CSV/FS ヘルパー、`[target.'cfg(windows)'.dependencies]` 下の `winapi` DPAPI | Windows 専用依存を隔離し、Linux Docker / macOS CI を軽量化 |
-| `crates/navicat-ui-workspace` | ツリー、グリッド、SQL エディタ、テーブルデザイナ、ER 図、クエリビルダ（純 `egui`） | DB ドライバやツール群と疎結合にし、変更影響範囲を限定 |
-| `crates/navicat-ui-tools` | 旧 179 KB / 4,442 行の `tools.rs` を 4 モジュール（データ移行・ガバナンス・分析・運用/AI）に分割（純 `egui`） | 単一ファイルのホットスポットを解消し、`navicat-ui-workspace` 等と並列ビルド |
-| `crates/navicat-app`（package / bin: `navicat-rs`） | 薄いコンポジションルート、`--selftest` 入口、`eframe::App` シェル | `Dockerfile`（`--selftest`）および CI とのゼロ変更互換を維持 |
+| `crates/navicat-domain` | データモデル、`DbEngine` trait、SQL/ファイルユーティリティ、`WorkspaceState`、`UiDrawCtx` | `NavicatApp <-> ui` の循環依存を解消し、高速に `.rmeta` を生成 |
+| `crates/navicat-ui-kit` | 6 テーマ、共通ウィジェット、`include_bytes!` による数 MB フォント埋め込み | 大きなフォントデータを固定し、日常の変更で再パックを回避 |
+| `crates/navicat-infra-db` | `rusqlite`（bundled C コンパイル）、純 Rust `postgres`、ヘッドレス `run_selftest()` | C コンパイル負荷を隔離し、GUI なしで `cargo test -p navicat-infra-db` を実行可能 |
+| `crates/navicat-infra-storage` | アトミック JSON 設定、CSV/ファイルユーティリティ、`cfg(windows)` `winapi` DPAPI | Linux/macOS CI を Windows 依存の負荷から分離 |
+| `crates/navicat-ui-workspace` | オブジェクトツリー、データグリッド、SQL エディタ、テーブル設計、ER 図、クエリビルダー | 純 `egui` でドライバーやツール群から疎結合化 |
+| `crates/navicat-ui-tools` | 4 サブモジュールに分割：データ移行、ガバナンス、分析、運用/AI | 旧 179 KB 単一ファイルのボトルネックを解消し、4 並列コンパイル |
+| `crates/navicat-app` | 薄いコンポジションルート、`--selftest` エントリ、`eframe::App` シェル | `Dockerfile` と CI を無変更で維持 |
 
-**インクリメンタル & クロスプラットフォームの利点**
+```text
+navicat-rs/
+├── crates/
+│   ├── navicat-domain/         ドメイン層：model / engine / sql / fs / state
+│   ├── navicat-ui-kit/         UI 基盤：theme / fonts / widgets
+│   ├── navicat-infra-db/       データベース：SQLite / PostgreSQL / selftest
+│   ├── navicat-infra-storage/  ストレージ：store / secrets (DPAPI) / fsutil
+│   ├── navicat-ui-workspace/   ワークスペース UI：ツリー / グリッド / SQL / 設計 / ER / ビルダー
+│   ├── navicat-ui-tools/       ツール UI：分析 / 移行 / ガバナンス / 運用・AI
+│   └── navicat-app/            起動エントリ（package/bin: navicat-rs）
+├── assets/                     NotoSansSC-Regular.ttf とプレビュー画像
+├── docs/                       マニュアル、分析、機能マトリクス、構成図、検収・リリースノート
+├── .github/workflows/          統合リリースワークフロー (release.yml)
+├── Dockerfile / rustfmt.toml / CHANGELOG.md / LICENSE
+```
 
-- **局所的な再ビルド**：`navicat-ui-workspace` や `navicat-ui-tools` の編集で `rusqlite`（C ソース）や `postgres`、`NotoSansSC-Regular.ttf` を再ビルドしません。
-- **広い DAG 並列化**：`navicat-domain` の `.rmeta` 出力後、`navicat-infra-db`、`navicat-infra-storage`、`navicat-ui-kit`、`navicat-ui-workspace`、`navicat-ui-tools` が同時に進行します。
-- **クリーンなクロスプラットフォーム依存関係**：`winapi` DPAPI は `cfg(windows)` のみで解決され、Linux Docker / macOS CI が安定します。`default-members` により普段の `cargo build` もそのまま使えます。
-- **階層化プロファイル**：開発時は `debug = "line-tables-only"` と依存 `opt-level = 2`、迅速な確認に `[profile.release-fast]`、最終リリースに `[profile.release]` + `thin LTO` を適用します。
+</details>
 
-## GUI
+---
 
-- **純 Rust + egui/eframe**：WebView 不要、CJK フォント内蔵。
-- **3 ペイン構成**：メニュー/ツールバー/タブ/左オブジェクトツリー/右機能ページ/ステータスバー。
-- **マルチタブ・多テーマ**：`表示 → テーマ` / `設定 → テーマ` で切替・永続化。
+<a id="platforms"></a>
 
-## 対応プラットフォーム
+## 💻 対応プラットフォーム
 
-| プラットフォーム | 状態 | 備考 |
+| プラットフォーム | 状態 | 説明 |
 |---|---|---|
-| Windows x64 | ✅ 検証済み | MSVC 推奨、Release で exe/zip 提供 |
-| macOS（Intel / Apple Silicon） | ✅ CI ビルド（universal） | `release.yml` が生成 |
-| Linux（X11 / Wayland） | ✅ CI ビルド | `release.yml` が `ubuntu-22.04` で x64 版を生成 |
+| Windows x64 | ✅ ビルド・検証済み | MSVC ツールチェーン推奨；Release にビルド済み実行ファイルと zip を提供 |
+| macOS（Intel / Apple Silicon） | ✅ CI ビルド（universal） | `release.yml` でユニバーサルバイナリを生成（ad-hoc 署名付き） |
+| Linux（X11 / Wayland） | ✅ CI ビルド | `release.yml` が `ubuntu-22.04` 上で x64 アーカイブを生成（glibc 2.35） |
 
-## ビルド
+---
 
-Rust **1.89+**（`edition = "2021"`）が必要です。
+<a id="quick-start"></a>
+
+## 🚀 クイックスタート
 
 ```bash
+# 直接実行
+navicat-rs              # GUI 起動（初回起動時にサンプル SQLite DB を自動作成：4 テーブル + 1 ビュー）
+navicat-rs --selftest   # ヘッドレスセルフテスト（SQLite エンジン層 + 主要機能、22 項目）
+
+# コンテナイメージ（GHCR）
+docker pull ghcr.io/shuying-code/navicat-rs:latest
+docker run --rm ghcr.io/shuying-code/navicat-rs:latest --selftest
+```
+
+### ソースからビルド（Rust 1.89+）
+
+```bash
+# Windows（MSVC は Visual Studio Build Tools が必要）/ macOS（xcode-select --install）
 cargo build --release
-```
 
-### Linux（Debian/Ubuntu）依存パッケージ
-
-```bash
+# Linux（Debian / Ubuntu）
 sudo apt-get install -y build-essential pkg-config \
   libxkbcommon-dev libgtk-3-dev libgl1-mesa-dev \
   libx11-dev libxi-dev libxrandr-dev libxcursor-dev libxinerama-dev \
@@ -153,32 +213,34 @@ sudo apt-get install -y build-essential pkg-config \
 cargo build --release
 ```
 
-## ビルド済み / クロスプラットフォーム成果物
+> ビルド済みバイナリのダウンロード：[Releases](https://github.com/shuying-code/navicat-rs/releases)（`SHA256SUMS.txt` 同梱）。
 
-- **Releases**：<https://github.com/shuying-code/navicat-rs/releases>
-- **統合リリースワークフロー**：`.github/workflows/release.yml`（`Release Build`）は手動実行および `vXX.XX.XX` タグで動作し、Windows / macOS universal / Linux x64 成果物と GHCR イメージ、`SHA256SUMS.txt` を自動生成します。
+---
 
-```bash
-docker pull ghcr.io/shuying-code/navicat-rs:latest
-docker run --rm ghcr.io/shuying-code/navicat-rs:latest --selftest
-```
+<a id="features"></a>
 
-## 使い方
+## 📖 機能と範囲
 
-```bash
-navicat-rs              # GUI 起動
-navicat-rs --selftest   # ヘッドレス自己診断（22 項目）
-```
+- **データテーブル**：ページング閲覧（10–5000 行/ページ、既定 200）、フィルタ、インライン編集、行の追加・削除、ヘッダークリックでのソート、全件エクスポート。
+- **SQL クエリ**：複数ステートメント実行、`Ctrl+Enter`、複数結果グリッド（1 バッチ 200 行、最大 5000 行）、Explain 実行計画ツリー、SQL 整形、アウトライン/リファクタ提案、クエリ履歴。
+- **設計とモデリング**：テーブル構造設計（カラム編集 → DDL）、ER 図、クエリビルダー、モデルデザイナー（概念/論理/物理 · リバースエンジニアリング · 比較 · 同期）。
+- **データ移行**：データ転送（カラムマッピング + WHERE）、データ/構造同期、インポートウィザード（CSV/JSON/SQL）、エクスポートウィザード（CSV/JSON/SQL/HTML）、データポンプ。
+- **運用・拡張**：バックアップ/復元（インメモリ DB の `VACUUM INTO` 含む）、サーバー監視、データプロファイリング、スキーマ分析、データ生成、データマスキング、チャート、データディクショナリ、レポート、オブジェクト管理、全テーブル横断検索、AI アシスタント、自動化/スケジュールタスク、コードスニペット。
+- **意図的に未実装**：アカウントや課金が必要なクラウド同期 / チームコラボレーション / クラウド自動化 / クラウドレポート。
 
-## 設定
+### データベースエンジン対応状況
 
-| 環境変数 | 説明 |
+| エンジン | 状態 |
 |---|---|
-| `NAVICAT_RS_THEME` | 起動テーマ：`light` / `dark` / `midnight` / `forest` / `sand` / `graphite` |
-| `NAVICAT_RS_DEMO` | `1` サンプル表示；`all` 全機能ページ表示 |
-| `NAVICAT_RS_TAB` | demo 時に指定文字列を含むタブへ切替 |
+| SQLite | **完全ネイティブ**：接続、クエリ、CRUD、DDL、スクリプト、外部キー、PRAGMA（`rusqlite` bundled） |
+| PostgreSQL | **実ネットワークプロトコル**：接続テスト + 実クエリ（純 Rust `postgres`；SSL/TLS と SSH トンネルは未実装で、有効化時は明示的に拒否） |
+| MySQL / MariaDB / Oracle / SQL Server / MongoDB / Redis / Snowflake / DM / ODBC | 接続設定 + オフラインデモ schema（`crates/navicat-infra-db/src/realdb.rs` で順次接続可能） |
 
-## ワークスペースとデータディレクトリ
+---
+
+<a id="config"></a>
+
+## ⚙️ セキュリティと設定
 
 | プラットフォーム | 設定ファイルパス |
 |---|---|
@@ -186,47 +248,91 @@ navicat-rs --selftest   # ヘッドレス自己診断（22 項目）
 | macOS | `~/Library/Application Support/navicat-rs/navicat-rs.json` |
 | Linux | `$XDG_CONFIG_HOME/navicat-rs/navicat-rs.json` または `~/.config/navicat-rs/navicat-rs.json` |
 
-## API / CLI・バックエンド概要
+既定のエクスポート・バックアップ先は `~/Documents/navicat-rs`（Windows は `%USERPROFILE%\Documents\navicat-rs`）です。
 
-| エンジン | 状態 |
+<details>
+<summary><b>環境変数・セキュリティ境界・低スペック最適化の詳細を展開</b></summary>
+
+| 変数 | 説明 |
 |---|---|
-| SQLite | **完全動作**（`rusqlite` bundled） |
-| PostgreSQL | **実ネットワークプロトコル**（TLS/SSH は未実装のため有効時は明示的に拒否） |
-| その他 9 種 | 接続設定 + オフラインデモ（`crates/navicat-infra-db/src/realdb.rs` に準じて拡張可） |
+| `NAVICAT_RS_THEME` | 起動テーマ：`light` / `dark` / `midnight` / `forest` / `sand` / `graphite` |
+| `NAVICAT_RS_DEMO` | `1` でサンプルクエリとテーブルを開く；`all` ですべての機能ページを開く |
+| `NAVICAT_RS_TAB` | demo と併用し、タイトルに指定文字列を含むタブへ切り替え |
+| `APPDATA` / `XDG_CONFIG_HOME` / `HOME` | OS 標準の設定ディレクトリ指定変数 |
 
-## プロジェクト構造
+- **認証情報保護**：Windows DPAPI；macOS / Linux ディレクトリ `0700` / ファイル `0600`；設定ファイルは一時ファイル + アトミック置換（破損時は `.json.corrupt` として保持）。
+- **インジェクション対策**：CSV エクスポートで `= / + / - / @` の数式プレフィックスを自動無害化；HTML レポートは XSS 対策でエスケープ。
+- **PostgreSQL セキュリティ境界**：SSL/TLS と SSH トンネルは未実装であり、有効時は平文フォールバックせず明示的に接続を拒否します。
+- **低スペック最適化**：初期ウィンドウ 960×540、最小 760×440（1024×600 の小型画面に対応）；Release では thin-LTO + `strip` を有効化。
+- **検収**：`--selftest` 22 項目すべて合格；単体テストでアトミック書き込み、行数上限、バックアップ/復元、CSV/HTML インジェクション対策、トランザクションロールバック、認証情報往復を検証。
 
-**7-Crate 並列 Cargo Workspace** 構成：`crates/navicat-domain`、`crates/navicat-ui-kit`、`crates/navicat-infra-db`、`crates/navicat-infra-storage`、`crates/navicat-ui-workspace`、`crates/navicat-ui-tools`、`crates/navicat-app`（+ `assets/`、`docs/`、`.github/workflows/release.yml`、`Dockerfile`）。
+</details>
 
-## 検証
+---
 
-- `--selftest` **22 項目全通過**、`cargo test` によるセキュリティ境界テスト、6 テーマの可読性確認（`assets/themes.png`）。
+<a id="faq"></a>
 
-## よくある質問（FAQ）
+## ❓ よくある質問
 
-**Q：Navicat アカウントは必要ですか？** 不要です。起動直後にメイン画面が開きます。
+<details>
+<summary><b>Navicat アカウントやライセンスは必要ですか？</b></summary>
+不要です。起動するとそのままメイン画面に入り、ログイン / アクティベーション / 試用期間の案内は一切ありません。
+</details>
 
-**Q：macOS バイナリはどこで作られますか？** `.github/workflows/release.yml` の `macos-latest` でユニバーサルバイナリを生成します。
+<details>
+<summary><b>なぜ macOS バイナリは CI でビルドされるのですか？</b></summary>
+主な開発環境が Windows のため、macOS ユニバーサルバイナリは GitHub Actions の `macos-latest` で生成しています（`.github/workflows/release.yml` 参照）。
+</details>
 
-## フィードバック（Issues）
+<details>
+<summary><b>SQLite 以外のエンジンに実際に接続できますか？</b></summary>
+現在 SQLite は完全ネイティブ、PostgreSQL は実ネットワークプロトコル対応です。その他のエンジンは接続設定 + オフラインデモ DB となっており、`crates/navicat-infra-db/src/realdb.rs` で拡張できます。
+</details>
 
-<https://github.com/shuying-code/navicat-rs/issues/new/choose>（事前に **[フィードバックガイド](docs/FEEDBACK.md)** をご確認ください）。通常**週 1 回**まとめて対応します。
+<details>
+<summary><b>ダークテーマで文字が見づらくありませんか？</b></summary>
+修正済みです。すべてのテーマで本文、太字見出し、テーブルヘッダー、ボタン文字をコントラストに応じて描画しています。問題が残っている場合はスクリーンショットを添えてお知らせください。
+</details>
 
-## 更新サマリー
+---
 
-- **7-Crate 並列 Workspace（v0.2.0）**、統合 **`.github/workflows/release.yml`**、ソースコードの中国語行コメント整備、Windows DPAPI 保護とセキュリティ強化。
-- 詳細は [CHANGELOG.md](CHANGELOG.md) を参照してください。
+<a id="docs"></a>
 
-## ドキュメント
+## 📚 ドキュメントとライセンス
+
+<details>
+<summary><b>完全なドキュメント一覧を展開</b></summary>
 
 | ファイル | 内容 |
 |---|---|
-| [docs/用户操作手册.en.md](docs/用户操作手册.en.md) | 英語ユーザーマニュアル |
-| [docs/用户操作手册.md](docs/用户操作手册.md) | 中国語ユーザーマニュアル |
-| [docs/FEEDBACK.md](docs/FEEDBACK.md) | フィードバックガイド |
-| [docs/README.md](docs/README.md) | ドキュメント索引 |
-| [CHANGELOG.md](CHANGELOG.md) | 変更履歴 |
+| [docs/用户操作手册.md](docs/用户操作手册.md) · [EN](docs/用户操作手册.en.md) | 完全なユーザー操作マニュアル（中 / 英） |
+| [docs/01_逆向分析总报告.md](docs/01_逆向分析总报告.md) | パッケージ展開、技術スタック、機能一覧（中） |
+| [docs/02_功能矩阵与业务逻辑.md](docs/02_功能矩阵与业务逻辑.md) | 機能領域 → 実装状況マトリクス（中） |
+| [docs/03_收费与权限去除说明.md](docs/03_收费与权限去除说明.md) | 全機能開放の実装検証（中） |
+| [docs/04_Rust复刻架构与映射.md](docs/04_Rust复刻架构与映射.md) | プロジェクト構造とモジュール対応（中） |
+| [docs/05_验收报告.md](docs/05_验收报告.md) · [06_十次迭代记录.md](docs/06_十次迭代记录.md) · [07_功能覆盖与差距清单.md](docs/07_功能覆盖与差距清单.md) | 検収、イテレーション、ギャップ記録（中） |
+| [docs/FEEDBACK.md](docs/FEEDBACK.md) · [docs/RELEASE_NOTES_v0.1.0.md](docs/RELEASE_NOTES_v0.1.0.md) · [docs/README.md](docs/README.md) | フィードバックガイド、リリースノート、ドキュメント索引 |
 
-## ライセンス
+</details>
 
-[MIT](LICENSE)
+> 本プロジェクトは独立した UI・ワークフロー実装であり、第三者の商用ソフトウェアのバイナリやライセンスを含まず、呼び出しも行いません。「全機能を無料公開」とは本リポジトリ自身がいかなるライセンス制限や権限制限も設けていないことを意味します。
+
+<a id="community"></a>
+
+## 🤝 コントリビューションとフィードバック
+
+不具合や要望は [GitHub Issues](https://github.com/shuying-code/navicat-rs/issues/new/choose) へお寄せください（通常、週 1 回まとめて対応します）。投稿前に [フィードバックガイド](docs/FEEDBACK.md) をご覧ください。
+
+- 📜 [変更履歴](CHANGELOG.md) · 🤝 [コントリビュートガイド](CONTRIBUTING.md) · 🔐 [セキュリティポリシー](SECURITY.md) · ⚖️ [行動規範](CODE_OF_CONDUCT.md) · 📄 [MIT License](LICENSE)
+
+<div align="center">
+  <br />
+  <p>⭐ <b>navicat-rs</b> が役に立ったら、ぜひ Star でオープンソース開発を応援してください！</p>
+  <p>
+    <a href="https://github.com/shuying-code/navicat-rs/releases">Releases</a> ·
+    <a href="https://github.com/shuying-code/navicat-rs/issues">Issues</a> ·
+    <a href="https://github.com/shuying-code">その他のオープンソース (@shuying-code)</a>
+  </p>
+</div>
+
+<p align="right">(<a href="#readme-top">⬆ トップに戻る</a>)</p>
