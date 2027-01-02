@@ -82,6 +82,40 @@ Cargo 的并发调度与增量缓存粒度是 **Crate**（而非单个 `.rs` 文
 
 旧版为 509 KB 单体结构，把 `rusqlite`（`bundled` C 编译）、`postgres`、`winapi` DPAPI、179 KB（4,442 行）的 `tools.rs`、数 MB 的内嵌字体字节与高频修改代码混在一起，且存在 `NavicatApp <-> ui` 循环依赖。拆分边界如下：
 
+```mermaid
+flowchart BT
+  subgraph L0["L0: 纯领域契约与冻结字体基础"]
+    domain["navicat-domain<br/>DbEngine / WorkspaceState / UiDrawCtx<br/>极速产出 .rmeta"]
+    ui_kit["navicat-ui-kit<br/>6 套主题 + NotoSansSC-Regular.ttf"]
+  end
+
+  subgraph L1["L1: 4 路多核并行层"]
+    infra_db["navicat-infra-db<br/>rusqlite bundled / postgres"]
+    infra_storage["navicat-infra-storage<br/>cfg(windows) winapi DPAPI"]
+    ui_workspace["navicat-ui-workspace<br/>对象树 / 数据网格 / 查询 / ER / 表设计器"]
+    ui_tools["navicat-ui-tools<br/>由 179 KB tools.rs 拆分的 4 个子模块"]
+  end
+
+  subgraph L2["L2: 薄组合根（default-members）"]
+    app["navicat-app<br/>bin: navicat-rs · --selftest + eframe::App"]
+  end
+
+  domain --> ui_kit
+  domain --> infra_db
+  domain --> infra_storage
+  domain --> ui_workspace
+  domain --> ui_tools
+
+  ui_kit --> ui_workspace
+  ui_kit --> ui_tools
+  ui_kit --> app
+
+  infra_db --> app
+  infra_storage --> app
+  ui_workspace --> app
+  ui_tools --> app
+```
+
 | 层级 / Crate | 隔离的重依赖或解耦边界 | 直接收益 |
 |---|---|---|
 | `crates/navicat-domain` | 数据模型、`DbEngine` trait、SQL/文件工具、`WorkspaceState`、`UiDrawCtx`；零 DB/GUI 重依赖 | 打破 `NavicatApp <-> ui` 循环依赖，极速产出 `.rmeta` 解锁下游并行 |

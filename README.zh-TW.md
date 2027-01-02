@@ -72,6 +72,40 @@ Cargo 的平行排程與增量快取粒度是 **Crate**（而非單一 `.rs` 檔
 
 解決舊版 509 KB 單體結構將 `rusqlite`（`bundled` C 編譯）、`postgres`、`winapi` DPAPI、179 KB（4,442 行）的 `tools.rs`、數 MB 內嵌字型位元組與高頻修改程式碼混雜，以及 `NavicatApp <-> ui` 循環依賴的問題：
 
+```mermaid
+flowchart BT
+  subgraph L0["L0: 純領域契約與凍結字型基礎"]
+    domain["navicat-domain<br/>DbEngine / WorkspaceState / UiDrawCtx<br/>極速產出 .rmeta"]
+    ui_kit["navicat-ui-kit<br/>6 套主題 + NotoSansSC-Regular.ttf"]
+  end
+
+  subgraph L1["L1: 4 路多核心並行層"]
+    infra_db["navicat-infra-db<br/>rusqlite bundled / postgres"]
+    infra_storage["navicat-infra-storage<br/>cfg(windows) winapi DPAPI"]
+    ui_workspace["navicat-ui-workspace<br/>物件樹 / 資料網格 / 查詢 / ER / 表設計器"]
+    ui_tools["navicat-ui-tools<br/>由 179 KB tools.rs 拆分的 4 個子模組"]
+  end
+
+  subgraph L2["L2: 薄組合根（default-members）"]
+    app["navicat-app<br/>bin: navicat-rs · --selftest + eframe::App"]
+  end
+
+  domain --> ui_kit
+  domain --> infra_db
+  domain --> infra_storage
+  domain --> ui_workspace
+  domain --> ui_tools
+
+  ui_kit --> ui_workspace
+  ui_kit --> ui_tools
+  ui_kit --> app
+
+  infra_db --> app
+  infra_storage --> app
+  ui_workspace --> app
+  ui_tools --> app
+```
+
 | 層級 / Crate | 隔離的重依賴或解耦邊界 | 直接效益 |
 |---|---|---|
 | `crates/navicat-domain` | 資料模型、`DbEngine` trait、SQL/檔案工具、`WorkspaceState`、`UiDrawCtx`；零 DB/GUI 重依賴 | 打破 `NavicatApp <-> ui` 循環依賴，極速產出 `.rmeta` 解鎖下游並行 |

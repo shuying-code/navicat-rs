@@ -63,6 +63,40 @@ Cargo의 병렬 실행 및 증분 캐시 단위는 개별 `.rs` 파일이 아니
 
 기존 509 KB 단일 구조는 `rusqlite`(`bundled` C 빌드), `postgres`, `winapi` DPAPI, 179 KB(4,442줄) `tools.rs`, 수 MB 내장 폰트가 한곳에 섞여 있었고 `NavicatApp <-> ui` 순환 의존성도 존재했습니다.
 
+```mermaid
+flowchart BT
+  subgraph L0["L0: 순수 도메인 및 고정 폰트 기반"]
+    domain["navicat-domain<br/>DbEngine / WorkspaceState / UiDrawCtx<br/>빠른 .rmeta 생성"]
+    ui_kit["navicat-ui-kit<br/>6개 테마 + NotoSansSC-Regular.ttf"]
+  end
+
+  subgraph L1["L1: 4-way 멀티코어 병렬 계층"]
+    infra_db["navicat-infra-db<br/>rusqlite bundled / postgres"]
+    infra_storage["navicat-infra-storage<br/>cfg(windows) winapi DPAPI"]
+    ui_workspace["navicat-ui-workspace<br/>트리 / 그리드 / 쿼리 / ER / 디자이너"]
+    ui_tools["navicat-ui-tools<br/>179 KB tools.rs에서 분리된 4개 모듈"]
+  end
+
+  subgraph L2["L2: 얇은 컴포지션 루트 (default-members)"]
+    app["navicat-app<br/>bin: navicat-rs · --selftest + eframe::App"]
+  end
+
+  domain --> ui_kit
+  domain --> infra_db
+  domain --> infra_storage
+  domain --> ui_workspace
+  domain --> ui_tools
+
+  ui_kit --> ui_workspace
+  ui_kit --> ui_tools
+  ui_kit --> app
+
+  infra_db --> app
+  infra_storage --> app
+  ui_workspace --> app
+  ui_tools --> app
+```
+
 | 계층 / Crate | 분리된 무거운 의존성 / 경계 | 직접적인 이점 |
 |---|---|---|
 | `crates/navicat-domain` | 데이터 모델, `DbEngine` trait, SQL/파일 헬퍼, `WorkspaceState`, `UiDrawCtx` (DB/GUI 무거운 의존성 없음) | `NavicatApp <-> ui` 순환 의존을 끊고 `.rmeta`를 빠르게 생성해 병렬 빌드를 개방 |

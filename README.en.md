@@ -84,6 +84,40 @@ Cargo's concurrency and incremental cache unit is the **Crate** (not individual 
 
 This replaces a legacy 509 KB monolith that mixed `rusqlite` (`bundled` C build), `postgres`, `winapi` DPAPI, the 179 KB (4,442-line) `tools.rs`, multi-MB embedded font bytes in a frequently edited file, and a `NavicatApp <-> ui` circular dependency:
 
+```mermaid
+flowchart BT
+  subgraph L0["L0: Pure Domain & Frozen Font Foundation"]
+    domain["navicat-domain<br/>DbEngine / WorkspaceState / UiDrawCtx<br/>fast .rmeta"]
+    ui_kit["navicat-ui-kit<br/>6 themes + NotoSansSC-Regular.ttf"]
+  end
+
+  subgraph L1["L1: 4-Way Multi-Core Parallel Layer"]
+    infra_db["navicat-infra-db<br/>rusqlite bundled / postgres"]
+    infra_storage["navicat-infra-storage<br/>cfg(windows) winapi DPAPI"]
+    ui_workspace["navicat-ui-workspace<br/>tree / table / query / ER / designer"]
+    ui_tools["navicat-ui-tools<br/>4 modules split from 179 KB tools.rs"]
+  end
+
+  subgraph L2["L2: Thin Composition Root (default-members)"]
+    app["navicat-app<br/>bin: navicat-rs · --selftest + eframe::App"]
+  end
+
+  domain --> ui_kit
+  domain --> infra_db
+  domain --> infra_storage
+  domain --> ui_workspace
+  domain --> ui_tools
+
+  ui_kit --> ui_workspace
+  ui_kit --> ui_tools
+  ui_kit --> app
+
+  infra_db --> app
+  infra_storage --> app
+  ui_workspace --> app
+  ui_tools --> app
+```
+
 | Layer / Crate | Isolated heavy deps or decoupling boundary | Direct benefit |
 |---|---|---|
 | `crates/navicat-domain` | Data models, `DbEngine` trait, SQL/file helpers, `WorkspaceState`, `UiDrawCtx`; zero DB/GUI heavy deps | Breaks the `NavicatApp <-> ui` cycle and emits `.rmeta` fast to unlock downstream parallelism |

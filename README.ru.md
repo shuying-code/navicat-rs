@@ -58,6 +58,40 @@ navicat-app (bin: navicat-rs)
 
 Архитектура заменяет прежний монолит на 509 КБ, где смешивались C-сборка `rusqlite` (`bundled`), `postgres`, `winapi` DPAPI, `tools.rs` на 179 КБ (4 442 строки), многомегабайтный встроенный шрифт и циклическая зависимость `NavicatApp <-> ui`:
 
+```mermaid
+flowchart BT
+  subgraph L0["L0: Чистый домен и основа шрифтов"]
+    domain["navicat-domain<br/>DbEngine / WorkspaceState / UiDrawCtx<br/>быстрый .rmeta"]
+    ui_kit["navicat-ui-kit<br/>6 тем + NotoSansSC-Regular.ttf"]
+  end
+
+  subgraph L1["L1: Параллельный слой (4 потока)"]
+    infra_db["navicat-infra-db<br/>rusqlite bundled / postgres"]
+    infra_storage["navicat-infra-storage<br/>cfg(windows) winapi DPAPI"]
+    ui_workspace["navicat-ui-workspace<br/>дерево / сетка / SQL / ER / дизайнер"]
+    ui_tools["navicat-ui-tools<br/>4 модуля из tools.rs (179 КБ)"]
+  end
+
+  subgraph L2["L2: Тонкий composition root (default-members)"]
+    app["navicat-app<br/>bin: navicat-rs · --selftest + eframe::App"]
+  end
+
+  domain --> ui_kit
+  domain --> infra_db
+  domain --> infra_storage
+  domain --> ui_workspace
+  domain --> ui_tools
+
+  ui_kit --> ui_workspace
+  ui_kit --> ui_tools
+  ui_kit --> app
+
+  infra_db --> app
+  infra_storage --> app
+  ui_workspace --> app
+  ui_tools --> app
+```
+
 | Слой / Crate | Изолированные тяжёлые зависимости / граница | Прямая выгода |
 |---|---|---|
 | `crates/navicat-domain` | Модели, trait `DbEngine`, SQL/файловые хелперы, `WorkspaceState`, `UiDrawCtx` (без тяжёлых DB/GUI-зависимостей) | Разрывает цикл `NavicatApp <-> ui` и быстро выдаёт `.rmeta` для параллельной сборки |

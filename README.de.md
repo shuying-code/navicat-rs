@@ -58,6 +58,40 @@ Cargos Parallelisierungs- und Inkrementalkache-Einheit ist das **Crate** (nicht 
 
 Das löst den alten 509-KB-Monolithen ab, der `rusqlite` (`bundled` C-Build), `postgres`, `winapi` DPAPI, die 179 KB (4.442 Zeilen) große `tools.rs`, mehrere MB eingebettete Schriftbytes und den Zyklus `NavicatApp <-> ui` vermischte:
 
+```mermaid
+flowchart BT
+  subgraph L0["L0: Reine Domäne & feste Font-Basis"]
+    domain["navicat-domain<br/>DbEngine / WorkspaceState / UiDrawCtx<br/>schnelles .rmeta"]
+    ui_kit["navicat-ui-kit<br/>6 Themes + NotoSansSC-Regular.ttf"]
+  end
+
+  subgraph L1["L1: 4-fach parallele Multicore-Schicht"]
+    infra_db["navicat-infra-db<br/>rusqlite bundled / postgres"]
+    infra_storage["navicat-infra-storage<br/>cfg(windows) winapi DPAPI"]
+    ui_workspace["navicat-ui-workspace<br/>Baum / Grid / SQL / ER / Designer"]
+    ui_tools["navicat-ui-tools<br/>4 Module aus tools.rs (179 KB)"]
+  end
+
+  subgraph L2["L2: Dünner Composition Root (default-members)"]
+    app["navicat-app<br/>bin: navicat-rs · --selftest + eframe::App"]
+  end
+
+  domain --> ui_kit
+  domain --> infra_db
+  domain --> infra_storage
+  domain --> ui_workspace
+  domain --> ui_tools
+
+  ui_kit --> ui_workspace
+  ui_kit --> ui_tools
+  ui_kit --> app
+
+  infra_db --> app
+  infra_storage --> app
+  ui_workspace --> app
+  ui_tools --> app
+```
+
 | Schicht / Crate | Isolierte schwere Deps / Grenze | Direkter Nutzen |
 |---|---|---|
 | `crates/navicat-domain` | Datenmodelle, `DbEngine`-Trait, SQL-/Datei-Helfer, `WorkspaceState`, `UiDrawCtx` (keine schweren DB/GUI-Deps) | Bricht den `NavicatApp <-> ui`-Zyklus und liefert schnell `.rmeta` für parallele Builds |

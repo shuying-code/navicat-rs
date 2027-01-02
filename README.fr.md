@@ -58,6 +58,40 @@ L'unité de concurrence et de cache incrémental de Cargo est le **Crate** (et n
 
 Cela remplace l'ancien monolithe de 509 Ko qui mêlait la compilation C de `rusqlite` (`bundled`), `postgres`, `winapi` DPAPI, `tools.rs` (179 Ko / 4 442 lignes), plusieurs Mo de police embarquée et le cycle `NavicatApp <-> ui` :
 
+```mermaid
+flowchart BT
+  subgraph L0["L0: Domaine pur et base de police figée"]
+    domain["navicat-domain<br/>DbEngine / WorkspaceState / UiDrawCtx<br/>.rmeta rapide"]
+    ui_kit["navicat-ui-kit<br/>6 thèmes + NotoSansSC-Regular.ttf"]
+  end
+
+  subgraph L1["L1: Couche parallèle multicœur à 4 voies"]
+    infra_db["navicat-infra-db<br/>rusqlite bundled / postgres"]
+    infra_storage["navicat-infra-storage<br/>cfg(windows) winapi DPAPI"]
+    ui_workspace["navicat-ui-workspace<br/>arbre / grille / SQL / ER / concepteur"]
+    ui_tools["navicat-ui-tools<br/>4 modules issus de tools.rs (179 Ko)"]
+  end
+
+  subgraph L2["L2: Composition root fin (default-members)"]
+    app["navicat-app<br/>bin: navicat-rs · --selftest + eframe::App"]
+  end
+
+  domain --> ui_kit
+  domain --> infra_db
+  domain --> infra_storage
+  domain --> ui_workspace
+  domain --> ui_tools
+
+  ui_kit --> ui_workspace
+  ui_kit --> ui_tools
+  ui_kit --> app
+
+  infra_db --> app
+  infra_storage --> app
+  ui_workspace --> app
+  ui_tools --> app
+```
+
 | Couche / Crate | Dépendance lourde isolée ou frontière | Bénéfice direct |
 |---|---|---|
 | `crates/navicat-domain` | Modèles, trait `DbEngine`, outils SQL/fichiers, `WorkspaceState`, `UiDrawCtx` (zéro dep lourde BDD/GUI) | Casse le cycle `NavicatApp <-> ui` et émet vite `.rmeta` pour paralléliser la suite |

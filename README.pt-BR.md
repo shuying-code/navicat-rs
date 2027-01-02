@@ -58,6 +58,40 @@ A unidade de concorrência e cache incremental do Cargo é o **Crate** (e não a
 
 Substitui o monólito antigo de 509 KB que misturava compilação C de `rusqlite` (`bundled`), `postgres`, `winapi` DPAPI, `tools.rs` de 179 KB (4.442 linhas), vários MB de fonte embutida e a dependência circular `NavicatApp <-> ui`:
 
+```mermaid
+flowchart BT
+  subgraph L0["L0: Domínio puro e base de fonte congelada"]
+    domain["navicat-domain<br/>DbEngine / WorkspaceState / UiDrawCtx<br/>.rmeta rápido"]
+    ui_kit["navicat-ui-kit<br/>6 temas + NotoSansSC-Regular.ttf"]
+  end
+
+  subgraph L1["L1: Camada paralela multicore de 4 vias"]
+    infra_db["navicat-infra-db<br/>rusqlite bundled / postgres"]
+    infra_storage["navicat-infra-storage<br/>cfg(windows) winapi DPAPI"]
+    ui_workspace["navicat-ui-workspace<br/>árvore / grade / SQL / ER / designer"]
+    ui_tools["navicat-ui-tools<br/>4 módulos vindos de tools.rs (179 KB)"]
+  end
+
+  subgraph L2["L2: Composition root enxuto (default-members)"]
+    app["navicat-app<br/>bin: navicat-rs · --selftest + eframe::App"]
+  end
+
+  domain --> ui_kit
+  domain --> infra_db
+  domain --> infra_storage
+  domain --> ui_workspace
+  domain --> ui_tools
+
+  ui_kit --> ui_workspace
+  ui_kit --> ui_tools
+  ui_kit --> app
+
+  infra_db --> app
+  infra_storage --> app
+  ui_workspace --> app
+  ui_tools --> app
+```
+
 | Camada / Crate | Dependência pesada isolada ou fronteira | Benefício direto |
 |---|---|---|
 | `crates/navicat-domain` | Modelos, trait `DbEngine`, utilitários SQL/arquivos, `WorkspaceState`, `UiDrawCtx` (zero deps pesadas de BD/GUI) | Quebra o ciclo `NavicatApp <-> ui` e emite `.rmeta` rápido para liberar o paralelismo |

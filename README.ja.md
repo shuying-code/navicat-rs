@@ -70,6 +70,40 @@ Cargo の並列実行とインクリメンタルキャッシュの単位は **Cr
 
 旧版の 509 KB モノリスでは、`rusqlite`（`bundled` C ビルド）、`postgres`、`winapi` DPAPI、179 KB（4,442 行）の `tools.rs`、数 MB の埋め込みフォントが頻繁に編集されるコードに混在し、`NavicatApp <-> ui` の循環依存もありました。
 
+```mermaid
+flowchart BT
+  subgraph L0["L0: 純ドメイン・固定フォント基盤"]
+    domain["navicat-domain<br/>DbEngine / WorkspaceState / UiDrawCtx<br/>高速 .rmeta 出力"]
+    ui_kit["navicat-ui-kit<br/>6 テーマ + NotoSansSC-Regular.ttf"]
+  end
+
+  subgraph L1["L1: 4 並列マルチコア層"]
+    infra_db["navicat-infra-db<br/>rusqlite bundled / postgres"]
+    infra_storage["navicat-infra-storage<br/>cfg(windows) winapi DPAPI"]
+    ui_workspace["navicat-ui-workspace<br/>ツリー / グリッド / クエリ / ER / デザイナ"]
+    ui_tools["navicat-ui-tools<br/>179 KB tools.rs を 4 モジュールに分割"]
+  end
+
+  subgraph L2["L2: 薄いコンポジションルート（default-members）"]
+    app["navicat-app<br/>bin: navicat-rs · --selftest + eframe::App"]
+  end
+
+  domain --> ui_kit
+  domain --> infra_db
+  domain --> infra_storage
+  domain --> ui_workspace
+  domain --> ui_tools
+
+  ui_kit --> ui_workspace
+  ui_kit --> ui_tools
+  ui_kit --> app
+
+  infra_db --> app
+  infra_storage --> app
+  ui_workspace --> app
+  ui_tools --> app
+```
+
 | レイヤー / Crate | 分離した重い依存 / 境界 | 直接的な利点 |
 |---|---|---|
 | `crates/navicat-domain` | データモデル、`DbEngine` trait、SQL/FS ヘルパー、`WorkspaceState`、`UiDrawCtx`（DB/GUI 重依存ゼロ） | `NavicatApp <-> ui` の循環依存を解消し、高速に `.rmeta` を出力して下流の並列化を解放 |
